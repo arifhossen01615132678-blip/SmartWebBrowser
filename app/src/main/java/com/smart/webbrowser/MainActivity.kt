@@ -716,7 +716,7 @@ class MainActivity : AppCompatActivity() {
                     setOnClickListener {
                         lastCopiedItemIndex = i
                         copyToSystemClipboard(txt)
-                        it.put("marked", true)
+                        itemObj.put("marked", true)
                         saveAndSyncNotes()
                         populateMiniItems()
                         Toast.makeText(this@MainActivity, "Copied #${i + 1} (Tap Copy Next for #${i + 2})", Toast.LENGTH_SHORT).show()
@@ -1049,7 +1049,7 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener {
                     lastCopiedItemIndex = i
                     copyToSystemClipboard(txt)
-                    it.put("marked", true)
+                    itemObj.put("marked", true)
                     saveAndSyncNotes()
                     renderFolderItems()
                     updateCopyNextLabel()

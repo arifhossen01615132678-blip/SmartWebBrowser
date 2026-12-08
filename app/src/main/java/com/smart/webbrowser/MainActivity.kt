@@ -1017,9 +1017,9 @@ class MainActivity : AppCompatActivity() {
         val items = f.getJSONArray("items")
         var markedCount = 0
         for (i in 0 until items.length()) {
-            val it = items.getJSONObject(i)
-            val txt = it.getString("text")
-            val marked = it.optBoolean("marked", false)
+            val itemObj = items.getJSONObject(i)
+            val txt = itemObj.getString("text")
+            val marked = itemObj.optBoolean("marked", false)
             if (marked) markedCount++
             if (noteFilter == "unmarked" && marked) continue
             if (noteFilter == "marked" && !marked) continue

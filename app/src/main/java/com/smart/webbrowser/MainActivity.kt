@@ -703,9 +703,9 @@ class MainActivity : AppCompatActivity() {
             val folder = findFolderById(activeMiniNoteFolderId) ?: return
             val items = folder.getJSONArray("items")
             for (i in 0 until items.length()) {
-                val it = items.getJSONObject(i)
-                val txt = it.getString("text")
-                val marked = it.optBoolean("marked", false)
+                val itemObj = items.getJSONObject(i)
+                val txt = itemObj.getString("text")
+                val marked = itemObj.optBoolean("marked", false)
                 val row = TextView(this).apply {
                     text = "${if (marked) "✓" else "${i + 1}."}  $txt"
                     setTextColor(if (marked) Color.parseColor("#6EE7B7") else Color.WHITE)

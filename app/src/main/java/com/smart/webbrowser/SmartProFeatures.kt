@@ -329,23 +329,25 @@ object SmartProFeatures {
         }
 
         // ডানে-বামে সোয়াইপ করলে মেনু পেজ পরিবর্তন হবে
-        gridContainer.setOnTouchListener { _, ev ->
-            when (ev.action) {
-                MotionEvent.ACTION_DOWN -> { downX = ev.x; false }
-                MotionEvent.ACTION_UP -> {
-                    val dx = ev.x - downX
-                    if (kotlin.math.abs(dx) > 90f) {
-                        renderMenuPage(if (currentMenuPage == 0) 1 else 0)
-                        true
-                    } else false
+                val swipeDetector = android.view.GestureDetector(activity, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+                val dx = e2.x - (e1?.x ?: e2.x)
+                if (kotlin.math.abs(dx) > 60f) {
+                    renderMenuPage(if (currentMenuPage == 0) 1 else 0)
+                    return true
                 }
-                else -> false
+                return false
             }
+        })
+        gridContainer.setOnTouchListener { _, ev -> swipeDetector.onTouchEvent(ev) }
+        pageIndicator.setOnClickListener {
+            renderMenuPage(if (currentMenuPage == 0) 1 else 0)
         }
 
         renderMenuPage(0)
         root.addView(gridContainer)
         root.addView(pageIndicator)
+
 
         // নিচের ডানপাশে পরিষ্কার Exit ও Close (⌄) বাটন
         val footer = LinearLayout(activity).apply {

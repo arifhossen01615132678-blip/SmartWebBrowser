@@ -3,7 +3,9 @@
     android:id="@+id/rootContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
     android:background="#121316">
+
 
     <ImageView
         android:id="@+id/bgWallpaper"
@@ -121,36 +123,46 @@
                     android:layout_height="match_parent"
                     android:paddingHorizontal="22dp">
 
-                    <LinearLayout
+                   <LinearLayout
                         android:id="@+id/draggableHomeWidget"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_gravity="top|center_horizontal"
-                        android:layout_marginTop="82dp"
+                        android:layout_marginTop="74dp"
                         android:gravity="center"
                         android:orientation="vertical"
-                        android:paddingVertical="8dp">
+                        android:paddingVertical="6dp">
 
                         <TextView
                             android:id="@+id/tvBrowserClock"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:letterSpacing="0.02"
-                            android:text="06:00 AM"
-                            android:textColor="#F8FAFC"
-                            android:textSize="36sp"
-                            android:textStyle="bold" />
+                            android:fontFamily="sans-serif-light"
+                            android:letterSpacing="0.03"
+                            android:shadowColor="#66000000"
+                            android:shadowDx="0"
+                            android:shadowDy="2"
+                            android:shadowRadius="6"
+                            android:text="01:26 PM"
+                            android:textColor="#FFFFFF"
+                            android:textSize="52sp" />
 
                         <TextView
                             android:id="@+id/tvBrowserDateAll"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:layout_marginBottom="20dp"
+                            android:layout_marginTop="6dp"
+                            android:layout_marginBottom="28dp"
                             android:gravity="center"
+                            android:lineSpacingExtra="3dp"
+                            android:shadowColor="#66000000"
+                            android:shadowDx="0"
+                            android:shadowDy="1"
+                            android:shadowRadius="4"
                             android:text="Wednesday, 9 Dec 2026"
-                            android:textColor="#E2E8F0"
-                            android:textSize="12sp" />
+                            android:textColor="#F1F5F9"
+                            android:textSize="13sp" />
+
 
                         <LinearLayout
                             android:id="@+id/homeCenterSearchBox"
@@ -198,13 +210,15 @@
                 </FrameLayout>
             </FrameLayout>
         </LinearLayout>
-        <!-- সেকশন ২: Standalone WebApps + Social Media App Drawer -->
+                <!-- সেকশন ২: Standalone WebApps + Social Media App Drawer -->
         <FrameLayout
             android:id="@+id/webAppSection"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:paddingTop="6dp"
+            android:paddingTop="0dp"
+            android:paddingBottom="48dp"
             android:visibility="gone">
+
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -352,7 +366,8 @@
             android:id="@+id/smartNoteSection"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:paddingTop="6dp"
+            android:paddingTop="0dp"
+            android:paddingBottom="48dp"
             android:visibility="gone">
 
             <WebView

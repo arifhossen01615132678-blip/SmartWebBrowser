@@ -566,6 +566,65 @@ object SmartProFeatures {
                     layoutParams = LinearLayout.LayoutParams(124, 124)
                     background = makeMinimalCard("#20232A", 18f)
                     setPadding(22, 22, 22, 22)
+        val dialog = BottomSheetDialog(activity)
+        val root = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#141518"))
+            setPadding(28, 24, 28, 28)
+        }
+
+        val topRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(4, 0, 4, 18)
+        }
+        topRow.addView(TextView(activity).apply {
+            text = "Social Media"
+            setTextColor(Color.WHITE)
+            textSize = 17f
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+
+        val appGrid = GridLayout(activity).apply { columnCount = 4 }
+
+        fun renderAppDrawer() {
+            appGrid.removeAllViews()
+            val arr = org.json.JSONArray(prefs.getString("social_apps_v3", defaultJson))
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val name = obj.getString("name")
+                val url = obj.getString("url")
+                val isDesk = obj.optBoolean("desktop", false)
+
+                val cell = LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(8, 14, 8, 14)
+                    layoutParams = GridLayout.LayoutParams().apply {
+                        width = 0
+                        height = ViewGroup.LayoutParams.WRAP_CONTENT
+                        columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                    }
+                    setOnClickListener {
+                        dialog.dismiss()
+                        onOpenSocialApp(name, url, isDesk)
+                    }
+                    setOnLongClickListener {
+                        AlertDialog.Builder(activity).setTitle(name)
+                            .setMessage(if (isBn) "এই অ্যাপটি মুছে ফেলবেন?" else "Remove this app?")
+                            .setPositiveButton("Delete") { _, _ ->
+                                arr.remove(i)
+                                prefs.edit().putString("social_apps_v3", arr.toString()).apply()
+                                renderAppDrawer()
+                            }.setNegativeButton("Cancel", null).show()
+                        true
+                    }
+                }
+
+                val iconFrame = FrameLayout(activity).apply {
+                    layoutParams = LinearLayout.LayoutParams(124, 124)
+                    background = makeMinimalCard("#20232A", 18f)
+                    setPadding(22, 22, 22, 22)
                 }
                 val img = ImageView(activity).apply {
                     layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -606,14 +665,15 @@ object SmartProFeatures {
                     var u = etU.text.toString().trim()
                     if (n.isNotEmpty() && u.isNotEmpty()) {
                         if (!u.startsWith("http")) u = "https://$u"
-                        val arr = org.json.JSONArray(prefs.getString("social_apps_v2", defaultJson))
+                        val arr = org.json.JSONArray(prefs.getString("social_apps_v3", defaultJson))
                         arr.put(org.json.JSONObject().put("name", n).put("url", u).put("desktop", cbD.isChecked))
-                        prefs.edit().putString("social_apps_v2", arr.toString()).apply()
+                        prefs.edit().putString("social_apps_v3", arr.toString()).apply()
                         renderAppDrawer()
                     }
-                }.show()
+                }.setNegativeButton("Cancel", null).show()
             }
-        
+        }
+
         topRow.addView(addBtn)
         root.addView(topRow)
         root.addView(TextView(activity).apply {
@@ -629,4 +689,3 @@ object SmartProFeatures {
         dialog.show()
     }
 }
-

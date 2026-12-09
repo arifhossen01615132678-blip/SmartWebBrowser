@@ -108,6 +108,12 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
                 window.statusBarColor = Color.parseColor("#121316")
         window.navigationBarColor = Color.parseColor("#121316")
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            val perms = arrayOf(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO)
+            if (perms.any { ContextCompat.checkSelfPermission(this, it) != android.content.pm.PackageManager.PERMISSION_GRANTED }) {
+                requestPermissions(perms, 102)
+            }
+        }
 
         isBn = prefs.getString("lang", "bn") == "bn"
         SmartProFeatures.currentThemeIndex = prefs.getInt("theme_idx", 0)
@@ -439,22 +445,34 @@ class MainActivity : AppCompatActivity() {
                 2 -> smartNoteWebView.evaluateJavascript("if(typeof closeFolder==='function')closeFolder();", null)
             }
         }
-        navBtnCenterAction.setOnClickListener {
-            if (currentMode == 1) openWebAppMiniNotePopup()
-        }
-        navBtnWebDesktopToggle.setOnClickListener {
+                navBtnWebDesktopToggle.setOnClickListener {
             val app = activeWebApps.getOrNull(currentWebAppIndex) ?: return@setOnClickListener
             app.isDesktop = !app.isDesktop
-            app.webView.settings.userAgentString = if (app.isDesktop)
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-            else null
-                        app.webView.settings.setSupportZoom(true)
-            app.webView.settings.builtInZoomControls = true
-            app.webView.settings.displayZoomControls = false
+            val curUrl = app.webView.url ?: app.url
+            val isMessenger = curUrl.contains("messenger.com") || app.name.equals("Messenger", ignoreCase = true)
 
-            app.webView.reload()
+            app.webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            app.webView.settings.apply {
+                userAgentString = if (app.isDesktop)
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+                else null
+                useWideViewPort = if (isMessenger) false else app.isDesktop
+                loadWithOverviewMode = if (isMessenger) false else app.isDesktop
+                mediaPlaybackRequiresUserGesture = false
+                setSupportZoom(true)
+                builtInZoomControls = true
+                displayZoomControls = false
+            }
+
+            val targetUrl = when {
+                app.isDesktop && curUrl.contains("whatsapp.com") && !curUrl.contains("https://whatsapp.com") -> "https://whatsapp.com"
+                app.isDesktop && curUrl.contains("telegram.org") && !curUrl.contains("web.telegram.org") -> "https://telegram.org"
+                else -> curUrl
+            }
+            app.webView.loadUrl(targetUrl)
             updateBottomBarForMode()
         }
+
         navBtn4Switch.setOnClickListener { showQuickModeSwitchSheet() }
                 navBtn5Tabs.setOnClickListener {
             if (currentMode == 0) showPremiumTabsSheet()
@@ -911,14 +929,26 @@ class MainActivity : AppCompatActivity() {
         renderWebAppTabStrip()
     }
 
-    private fun openWebAppInTab(name: String, url: String, forceDesktop: Boolean) {
+        private fun openWebAppInTab(name: String, url: String, forceDesktop: Boolean) {
         val exist = activeWebApps.indexOfFirst { it.url == url }
         if (exist != -1) { selectWebAppTab(exist); return }
-        val wv = createProWebView(true, false, forceDesktop)
+        val isMessenger = url.contains("messenger.com") || name.equals("Messenger", ignoreCase = true)
+        val useDesk = if (isMessenger) true else forceDesktop
+        val wv = createProWebView(true, false, useDesk)
+        wv.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        wv.settings.apply {
+            useWideViewPort = if (isMessenger) false else useDesk
+            loadWithOverviewMode = if (isMessenger) false else useDesk
+            mediaPlaybackRequiresUserGesture = false
+            setSupportZoom(true)
+            builtInZoomControls = true
+            displayZoomControls = false
+        }
         wv.loadUrl(url)
-        activeWebApps.add(WebAppItem(name, url, wv, forceDesktop))
+        activeWebApps.add(WebAppItem(name, url, wv, useDesk))
         selectWebAppTab(activeWebApps.size - 1)
     }
+
 
     private fun selectWebAppTab(idx: Int) {
         currentWebAppIndex = idx

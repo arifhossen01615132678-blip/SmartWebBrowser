@@ -625,4 +625,4 @@ object SmartProFeatures {
         dialog.show()
     }
 }
-}
+

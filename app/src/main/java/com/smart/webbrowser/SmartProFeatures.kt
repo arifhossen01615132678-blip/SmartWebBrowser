@@ -491,19 +491,20 @@ object SmartProFeatures {
         isBn: Boolean,
         onOpenSocialApp: (String, String, Boolean) -> Unit
     ) {
-        val prefs = activity.getSharedPreferences("smartweb_pro_prefs", Context.MODE_PRIVATE)
-        val defaultJson = """[
-            {"name":"Facebook","url":"https://facebook.com","desktop":false},
+                val defaultJson = """[
+            {"name":"Facebook","url":"https://facebook.com","desktop":true},
             {"name":"Messenger","url":"https://messenger.com","desktop":true},
             {"name":"YouTube","url":"https://youtube.com","desktop":false},
             {"name":"WhatsApp","url":"https://whatsapp.com","desktop":true},
-            {"name":"Telegram","url":"https://telegram.org","desktop":false},
+            {"name":"Telegram","url":"https://telegram.org","desktop":true},
             {"name":"TikTok","url":"https://tiktok.com","desktop":false},
             {"name":"Instagram","url":"https://instagram.com","desktop":false},
             {"name":"X","url":"https://x.com","desktop":false}
         ]"""
-        if (!prefs.contains("social_apps_v2")) {
-            prefs.edit().putString("social_apps_v2", defaultJson).apply()
+        if (!prefs.contains("social_apps_v3")) {
+            prefs.edit().putString("social_apps_v3", defaultJson).apply()
+        }
+
         }
 
         val dialog = BottomSheetDialog(activity)
@@ -529,7 +530,7 @@ object SmartProFeatures {
 
         fun renderAppDrawer() {
             appGrid.removeAllViews()
-            val arr = org.json.JSONArray(prefs.getString("social_apps_v2", defaultJson))
+            val arr = org.json.JSONArray(prefs.getString("social_apps_v3, defaultJson))
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
                 val name = obj.getString("name")

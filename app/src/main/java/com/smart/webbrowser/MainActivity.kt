@@ -106,6 +106,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+                window.statusBarColor = Color.parseColor("#121316")
+        window.navigationBarColor = Color.parseColor("#121316")
+
         isBn = prefs.getString("lang", "bn") == "bn"
         SmartProFeatures.currentThemeIndex = prefs.getInt("theme_idx", 0)
         SmartProFeatures.currentSearchEngine = prefs.getInt("search_idx", 0)
@@ -445,6 +448,10 @@ class MainActivity : AppCompatActivity() {
             app.webView.settings.userAgentString = if (app.isDesktop)
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
             else null
+                        app.webView.settings.setSupportZoom(true)
+            app.webView.settings.builtInZoomControls = true
+            app.webView.settings.displayZoomControls = false
+
             app.webView.reload()
             updateBottomBarForMode()
         }

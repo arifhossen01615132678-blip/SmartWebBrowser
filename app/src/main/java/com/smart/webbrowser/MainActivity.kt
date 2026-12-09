@@ -58,7 +58,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etBrowserUrl: EditText
     private lateinit var btnBrowserReload: TextView
     private lateinit var pageProgressBar: ProgressBar
-    private lateinit var browserSection: FrameLayout
+    private lateinit var browserSection: LinearLayout
     private lateinit var browserWebContainer: FrameLayout
     private lateinit var browserHomeView: FrameLayout
     private lateinit var draggableHomeWidget: LinearLayout

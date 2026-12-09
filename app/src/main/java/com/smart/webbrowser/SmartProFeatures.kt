@@ -483,6 +483,7 @@ object SmartProFeatures {
         val scroll = ScrollView(activity).apply { addView(root) }
         dialog.setContentView(scroll)
         dialog.show()
+    }
         fun showSocialMediaManagerDialog(
         activity: MainActivity,
         isBn: Boolean,

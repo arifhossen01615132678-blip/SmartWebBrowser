@@ -235,16 +235,44 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) { "" }
     }
 
-    fun loadHighResFavicon(siteUrl: String, imageView: ImageView) {
-        val host = Uri.parse(siteUrl).host ?: return
-        val iconUrl = "https://" + "https://google.com"
+        fun loadHighResFavicon(siteUrl: String, imageView: ImageView) {
+        val host = (Uri.parse(siteUrl).host ?: siteUrl).removePrefix("www.").removePrefix("m.").removePrefix("web.")
+        val (bgHex, letter) = when {
+            host.contains("facebook") -> Pair("#1877F2", "f")
+            host.contains("messenger") -> Pair("#00B2FF", "M")
+            host.contains("youtube") -> Pair("#FF0000", "▶")
+            host.contains("whatsapp") -> Pair("#25D366", "W")
+            host.contains("telegram") -> Pair("#26A5E4", "✈")
+            host.contains("tiktok") -> Pair("#111111", "♪")
+            host.contains("instagram") -> Pair("#E4405F", "◎")
+            host.contains("x.com") || host.contains("twitter") -> Pair("#0F1419", "𝕏")
+            host.contains("google") -> Pair("#4285F4", "G")
+            else -> Pair("#2563EB", host.take(1).uppercase())
+        }
+        val bmp = android.graphics.Bitmap.createBitmap(120, 120, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(bgHex) }
+        canvas.drawRoundRect(0f, 0f, 120f, 120f, 32f, 32f, paint)
+        val txtPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; textSize = 56f; textAlign = android.graphics.Paint.Align.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        canvas.drawText(letter, 60f, 78f, txtPaint)
+        imageView.setImageBitmap(bmp)
+
+        val iconUrl = "https://google.com"
         thread {
             try {
-                val bmp = BitmapFactory.decodeStream(URL(iconUrl).openStream())
-                if (bmp != null) imageView.post { imageView.setImageBitmap(bmp) }
+                val conn = URL(iconUrl).openConnection().apply {
+                    setRequestProperty("User-Agent", "Mozilla/5.0")
+                    connectTimeout = 5000
+                }
+                val netBmp = BitmapFactory.decodeStream(conn.getInputStream())
+                if (netBmp != null && netBmp.width > 16) imageView.post { imageView.setImageBitmap(netBmp) }
             } catch (_: Exception) {}
         }
     }
+
 
     fun toggleGlobalLanguageFromSettings() {
         isBn = !isBn
@@ -804,7 +832,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderWebAppTabStrip() {
+        private fun renderWebAppTabStrip() {
         webAppTabStrip.removeAllViews()
         fun pill(label: String, sel: Boolean, onClose: (() -> Unit)?, onClick: () -> Unit): LinearLayout {
             return LinearLayout(this).apply {
@@ -813,16 +841,17 @@ class MainActivity : AppCompatActivity() {
                 background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_glass_pill)?.mutate()?.apply {
                     if (sel) setTint(Color.parseColor("#2563EB"))
                 }
-                setPadding(24, 12, 20, 12)
+                setPadding(26, 14, 22, 14)
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = 10 }
                 setOnClickListener { onClick() }
                 addView(TextView(this@MainActivity).apply {
-                    text = label; setTextColor(Color.WHITE); textSize = 12f
-                    isClickable = false
+                    text = label; setTextColor(Color.WHITE); textSize = 12.5f
+                    setOnClickListener { onClick() }
                 })
                 if (onClose != null) {
                     addView(TextView(this@MainActivity).apply {
-                        text = "  ✕"; setTextColor(Color.parseColor("#FCA5A5")); textSize = 12.5f
+                        text = "  ✕"; setTextColor(Color.parseColor("#FCA5A5")); textSize = 13f
+                        setPadding(8, 0, 4, 0)
                         setOnClickListener { onClose() }
                     })
                 }
@@ -835,6 +864,7 @@ class MainActivity : AppCompatActivity() {
             }) { selectWebAppTab(idx) })
         }
     }
+
 
     private fun saveWebAppRecord(name: String, url: String) {
         val arr = JSONArray(prefs.getString("pro_webapps", "[]"))

@@ -560,7 +560,7 @@ object SmartProFeatures {
                             }.setNegativeButton("Cancel", null).show()
                         true
                     }
-                }
+                
 
                 val iconFrame = FrameLayout(activity).apply {
                     layoutParams = LinearLayout.LayoutParams(124, 124)

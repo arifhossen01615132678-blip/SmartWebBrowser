@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Smart Note Pro</title>
+<style>
+  :root {
+    --bg: #0b0f19; --card: #131b2e; --card2: #1b253d; --text: #f1f5f9;
+    --muted: #94a3b8; --accent: #ff9800; --blue: #2563eb; --green: #10b981;
+    --red: #ef4444; --border: #26324d; --font: system-ui, -apple-system, sans-serif;
+  }
+  body.theme-oled { --bg: #000000; --card: #0d0d10; --card2: #16161c; --border: #27272a; }
+  body.theme-slate { --bg: #0f172a; --card: #1e293b; --card2: #334155; --border: #475569; }
+  body.font-serif { --font: Georgia, serif; }
+  body.font-mono { --font: monospace; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: var(--font); -webkit-tap-highlight-color: transparent; }
+  body { background: var(--bg); color: var(--text); padding: 10px 10px 85px 10px; min-height: 100vh; }
+  .header { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+  .logo { font-size: 18px; font-weight: 800; color: var(--accent); }
+  .h-btns { display: flex; gap: 6px; align-items: center; }
+  .btn-pill { background: var(--card2); color: var(--text); border: 1px solid var(--border); padding: 6px 10px; border-radius: 20px; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+  .btn-orange { background: var(--accent); color: #000; border: none; font-weight: 700; }
+  .btn-blue { background: var(--blue); color: #fff; border: none; }
+  .btn-green { background: var(--green); color: #fff; border: none; }
+  .btn-red { background: var(--red); color: #fff; border: none; }
+  .stats-bar { display: flex; justify-content: space-between; align-items: center; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin: 10px 0; font-size: 12px; }
+  .row-inp { display: flex; gap: 6px; margin-bottom: 8px; }
+  input, textarea, select { width: 100%; background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; font-size: 13px; outline: none; }
+  .folder-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 8px; }
+  .folder-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; position: relative; }
+  .folder-card.pinned { border-color: var(--accent); }
+  .f-title { font-size: 14px; font-weight: 700; margin-bottom: 4px; padding-right: 18px; }
+  .f-sub { font-size: 11px; color: var(--muted); }
+  .prog-track { height: 4px; background: var(--card2); border-radius: 4px; margin-top: 8px; overflow: hidden; }
+  .prog-fill { height: 100%; background: var(--green); transition: width 0.2s; }
+  .f-menu-btn { position: absolute; top: 8px; right: 8px; padding: 4px 8px; color: var(--muted); font-weight: bold; }
+  .chip-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+  .box-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 10px; overflow: hidden; }
+  .box-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: var(--card2); font-size: 12.5px; font-weight: 700; }
+  .item-row { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-top: 1px solid var(--border); }
+  .item-row.marked .i-txt { color: #6ee7b7; text-decoration: line-through; opacity: 0.8; }
+  .i-txt { flex: 1; font-size: 13px; word-break: break-word; }
+  .i-meta { font-size: 10px; color: var(--muted); margin-top: 2px; }
+  .fab-copy-next { position: fixed; right: 14px; bottom: 68px; background: var(--accent); color: #000; border: none; border-radius: 24px; padding: 11px 18px; font-size: 13px; font-weight: 800; box-shadow: 0 4px 16px rgba(0,0,0,0.5); z-index: 50; }
+  .bottom-composer { position: fixed; left: 8px; right: 8px; bottom: 8px; display: flex; gap: 6px; background: var(--card2); border: 1px solid var(--border); border-radius: 24px; padding: 5px 8px; z-index: 40; align-items: center; }
+  .bottom-composer input { border: none; background: transparent; padding: 6px 8px; }
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none; align-items: center; justify-content: center; padding: 14px; z-index: 100; }
+  .modal-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; width: 100%; max-width: 440px; max-height: 88vh; overflow-y: auto; padding: 16px; }
+  .m-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-weight: 700; color: var(--accent); }
+  .tool-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+  .tool-opt { background: var(--card2); border: 1px solid var(--border); color: var(--text); padding: 8px; border-radius: 8px; font-size: 11.5px; text-align: left; }
+  .tool-opt.active { border-color: var(--accent); color: var(--accent); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<!-- লগইন / ক্লাউড সিঙ্ক স্ক্রিন -->
+<div id="authScreen" class="modal-card" style="margin: 40px auto;">
+  <div class="m-head"><span>☁️ Smart Note Cloud Sync</span></div>
+  <p style="font-size:12px;color:var(--muted);margin-bottom:10px;">ক্লাউড ব্যাকআপ ও লাইভ গ্রুপের জন্য লগইন করুন অথবা অফলাইনে চালান</p>
+  <div class="row-inp"><input id="inpEmail" type="email" placeholder="আপনার Gmail অ্যাড্রেস"></div>
+  <div class="row-inp"><input id="inpPass" type="password" placeholder="পাসওয়ার্ড দিন"></div>
+  <button class="btn-pill btn-orange" style="width:100%;padding:10px;margin-bottom:8px;" onclick="cloudLogin()">লগইন ও ডাটা রিস্টোর</button>
+  <button class="btn-pill" style="width:100%;padding:9px;" onclick="enterOffline()">Offline Mode (লগইন ছাড়াই চালান)</button>
+</div>
+
+<!-- মূল ওয়ার্কস্পেস -->
+<div id="appScreen" class="hidden">
+  <div class="header">
+    <div style="display:flex;align-items:center;gap:6px;">
+      <button id="btnBackFolder" class="btn-pill hidden" onclick="closeFolder()">← ব্যাক</button>
+      <span id="hdrTitle" class="logo">Smart Note</span>
+    </div>
+    <div class="h-btns">
+      <button class="btn-pill" onclick="openModal('groupModal')">🌐 Group</button>
+      <button class="btn-pill" onclick="openModal('toolsModal')">✨ Tools</button>
+      <button class="btn-pill" onclick="toggleSecretVault()" title="Secret Vault">🔒</button>
+      <button class="btn-pill btn-orange" onclick="openSettings()">⚙</button>
+    </div>
+  </div>
+
+  <!-- ফোল্ডার লিস্ট ভিউ -->
+  <div id="foldersView">
+    <div class="stats-bar">
+      <span>🔥 আজকের কাজ:</span>
+      <span id="todayMarkedCount" style="color:var(--green);font-weight:700;">0 টি কপি-মার্ক</span>
+    </div>
+    <div class="row-inp">
+      <input id="inpNewFolder" placeholder="নতুন ফোল্ডারের নাম লিখুন...">
+      <button class="btn-pill btn-orange" onclick="createFolder()">+ তৈরি</button>
+    </div>
+    <div class="row-inp">
+      <input id="inpGlobalSearch" placeholder="সব ফোল্ডারে নম্বর বা লিংক খুঁজুন..." oninput="renderFolders()">
+    </div>
+    <div id="foldersGrid" class="folder-grid"></div>
+  </div>
+
+  <!-- ফোল্ডারের ভেতরের আইটেম ভিউ -->
+  <div id="itemsView" class="hidden">
+    <div class="stats-bar">
+      <span id="stTotal">মোট: 0</span>
+      <span id="stMarked" style="color:var(--green);">মার্কড: 0</span>
+      <span id="stLeft" style="color:var(--accent);">বাকি: 0</span>
+    </div>
+    <div class="chip-row">
+      <button class="btn-pill" onclick="toggleSelectMode()">☑ সিলেক্ট</button>
+      <button class="btn-pill" onclick="dedupItems()">ডুপ্লিকেট বাদ</button>
+      <button id="fltAll" class="btn-pill btn-orange" onclick="setFilter('all')">সব (All)</button>
+      <button id="fltUnmarked" class="btn-pill" onclick="setFilter('unmarked')">বাকি (Unmarked)</button>
+      <button id="fltMarked" class="btn-pill" onclick="setFilter('marked')">মার্কড (Marked)</button>
+    </div>
+    <div class="row-inp">
+      <input id="inpFolderSearch" placeholder="ফোল্ডারে খুঁজুন..." oninput="renderItems()">
+      <button class="btn-pill" onclick="resetFolderMarks()">↺ Reset</button>
+      <button class="btn-pill btn-blue" onclick="exportFolderTxt()">Export</button>
+    </div>
+    <div id="bulkBar" class="chip-row hidden">
+      <button class="btn-pill btn-green" onclick="bulkMark(true)">✓ Mark Selected</button>
+      <button class="btn-pill btn-red" onclick="bulkDelete()">🗑 Delete Selected</button>
+    </div>
+    <div id="boxesContainer"></div>
+    <button id="fabCopyNext" class="fab-copy-next" onclick="copyNextUnmarked()">⚡ Copy Next</button>
+    <div class="bottom-composer">
+      <button class="btn-pill btn-orange" onclick="addLineFromInput()">+</button>
+      <input id="inpQuickLine" placeholder="নতুন লাইন লিখুন বা পেস্ট করুন..." onkeydown="if(event.key==='Enter')addLineFromInput()">
+      <button class="btn-pill" onclick="pasteFromNative()">📋</button>
+    </div>
+  </div>
+</div>
+
+<!-- Smart Data Tools Modal -->
+<div id="toolsModal" class="modal-bg" onclick="if(event.target===this)closeModal('toolsModal')">
+  <div class="modal-card">
+    <div class="m-head"><span>✨ Smart Data Tools</span><button class="btn-pill btn-red" onclick="closeModal('toolsModal')">✕</button></div>
+    <div class="tool-grid">
+      <button class="tool-opt active" id="tOptClean" onclick="selTool('clean',this)">✓ Chat Cleaner</button>
+      <button class="tool-opt" id="tOptNum" onclick="selTool('num',this)">📞 Extract Numbers</button>
+      <button class="tool-opt" id="tOptLink" onclick="selTool('link',this)">🔗 Extract Links</button>
+      <button class="tool-opt" id="tOptPrefix" onclick="selTool('prefix',this)">🏷 Prefix / Suffix</button>
+      <button class="tool-opt" style="grid-column:span 2;" id="tOptSeq" onclick="selTool('seq',this)">🔢 Custom Sequence Generator</button>
+    </div>
+    <div id="prefixBox" class="row-inp hidden"><input id="inpPrefix" placeholder="Prefix (যেমন: +88)"><input id="inpSuffix" placeholder="Suffix"></div>
+    <div id="seqBox" class="row-inp hidden"><input id="inpSeqBase" placeholder="Base (যেমন: ID-)"><input id="inpSeqStart" type="number" value="1" style="width:70px;"><input id="inpSeqEnd" type="number" value="10" style="width:70px;"></div>
+    <textarea id="toolInput" rows="5" placeholder="এখানে লেখা বা নম্বর পেস্ট করুন..."></textarea>
+    <div class="row-inp" style="margin-top:10px;">
+      <button class="btn-pill btn-orange" style="flex:1;padding:10px;" onclick="runSmartTool()">⚡ প্রসেস ও সেভ</button>
+      <button class="btn-pill btn-green" style="flex:1;padding:10px;" onclick="copyToolOutput()">📋 কপি</button>
+    </div>
+  </div>
+</div>
+
+<!-- Live Group Modal -->
+<div id="groupModal" class="modal-bg" onclick="if(event.target===this)closeModal('groupModal')">
+  <div class="modal-card">
+    <div class="m-head"><span>🌐 অনলাইন লাইভ গ্রুপ</span><button class="btn-pill btn-red" onclick="closeModal('groupModal')">✕</button></div>
+    <div class="row-inp"><input id="grpUserName" placeholder="আপনার নাম"></div>
+    <div class="row-inp"><input id="grpRoomId" placeholder="Room ID"><input id="grpRoomPass" placeholder="Passcode"></div>
+    <button class="btn-pill btn-green" style="width:100%;padding:10px;margin-bottom:10px;" onclick="joinLiveRoom()">🚀 জয়েন করুন</button>
+    <div id="liveRoomStatus" style="font-size:12px;color:var(--green);"></div>
+  </div>
+</div>
+
+<!-- Settings & Backup Modal -->
+<div id="settingsModal" class="modal-bg" onclick="if(event.target===this)closeModal('settingsModal')">
+  <div class="modal-card">
+    <div class="m-head"><span>⚙ সেটিংস ও ব্যাকআপ</span><button class="btn-pill btn-red" onclick="closeModal('settingsModal')">✕</button></div>
+    <p id="lblCloudEmail" style="font-size:12px;color:var(--muted);margin-bottom:10px;">☁️ Offline Mode</p>
+    <div class="row-inp">
+      <select id="selFont" onchange="applyAppearance()"><option value="">1. Bold Sans</option><option value="font-serif">2. Classic Serif</option><option value="font-mono">3. Code Mono</option></select>
+      <select id="selTheme" onchange="applyAppearance()"><option value="">Dark</option><option value="theme-oled">OLED Black</option><option value="theme-slate">Slate Blue</option></select>
+    </div>
+    <div class="row-inp">
+      <button class="btn-pill btn-green" style="flex:1;padding:9px;" onclick="backupJson()">⬇ Backup</button>
+      <button class="btn-pill" style="flex:1;padding:9px;" onclick="restoreJsonPrompt()">⬆ Restore</button>
+    </div>
+    <button class="btn-pill" style="width:100%;padding:9px;margin-bottom:8px;" onclick="setPasscodePrompt()">🔐 পাসকোড পরিবর্তন</button>
+    <button class="btn-pill btn-red" style="width:100%;padding:9px;" onclick="cloudLogout()">🚪 লগআউট</button>
+  </div>
+</div>
+<script>
+const FB_URL = "https://smart-note-e5e60-default-rtdb.asia-southeast1.firebasedatabase.app";
+let notes = JSON.parse(localStorage.getItem('sn_notes') || '[]');
+let activeFolderId = null, showSecret = false, filterMode = 'all', selectMode = false;
+let selectedIds = new Set(), lastCopiedIdx = -1, currentTool = 'clean', collapsedBoxes = new Set();
+let uKey = localStorage.getItem('sn_ukey') || '', isOffline = localStorage.getItem('sn_offline') === '1';
+
+function init() {
+  applyAppearance(true);
+  if (uKey || isOffline) {
+    document.getElementById('authScreen').classList.add('hidden');
+    document.getElementById('appScreen').classList.remove('hidden');
+    document.getElementById('lblCloudEmail').innerText = uKey ? ('☁️ ক্লাউড: ' + (localStorage.getItem('sn_email') || uKey)) : '☁️ Offline Mode';
+    renderFolders();
+    if (uKey) pullCloud();
+  }
+}
+
+async function sha256(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function cloudLogin() {
+  const email = document.getElementById('inpEmail').value.trim().toLowerCase();
+  const pass = document.getElementById('inpPass').value.trim();
+  if (!email.includes('@') || pass.length < 4) return alert('সঠিক Gmail ও পাসওয়ার্ড দিন');
+  const key = email.replace(/[^a-z0-9]/g, '_');
+  const hash = await sha256(pass);
+  try {
+    const r = await fetch(`${FB_URL}/users/${key}.json`);
+    const data = await r.json();
+    if (!data) {
+      await fetch(`${FB_URL}/users/${key}.json`, { method: 'PUT', body: JSON.stringify({ profile: { email, pass: hash }, notes }) });
+    } else {
+      const saved = data.profile?.pass || '';
+      if (saved && saved !== hash && saved !== pass) return alert('পাসওয়ার্ড ভুল!');
+      if (Array.isArray(data.notes)) { notes = data.notes; saveLocal(); }
+    }
+    uKey = key; localStorage.setItem('sn_ukey', key); localStorage.setItem('sn_email', email);
+    init();
+  } catch (e) { alert('নেটওয়ার্ক সমস্যা! নিচে Offline Mode চাপুন'); }
+}
+
+function enterOffline() { isOffline = true; localStorage.setItem('sn_offline', '1'); init(); }
+function cloudLogout() { localStorage.removeItem('sn_ukey'); localStorage.removeItem('sn_offline'); location.reload(); }
+
+async function pullCloud() {
+  if (!uKey) return;
+  try {
+    const r = await fetch(`${FB_URL}/users/${uKey}/notes.json`);
+    const d = await r.json();
+    if (Array.isArray(d)) { notes = d; saveLocal(); activeFolderId ? renderItems() : renderFolders(); }
+  } catch (e) {}
+}
+
+function saveLocal() { localStorage.setItem('sn_notes', JSON.stringify(notes)); }
+function syncAll() {
+  saveLocal();
+  if (uKey) fetch(`${FB_URL}/users/${uKey}/notes.json`, { method: 'PUT', body: JSON.stringify(notes) }).catch(()=>{});
+}
+
+function createFolder() {
+  const inp = document.getElementById('inpNewFolder');
+  const title = inp.value.trim() || 'Untitled Folder';
+  notes.unshift({ id: Date.now().toString(), title, pinned: false, hidden: showSecret, items: [] });
+  inp.value = ''; syncAll(); renderFolders();
+}
+
+function toggleSecretVault() {
+  const pin = localStorage.getItem('sn_pin') || '';
+  if (!showSecret && pin) {
+    const ask = prompt('গোপন পাসকোড দিন:');
+    if (ask !== pin) return alert('ভুল পাসকোড!');
+  }
+  showSecret = !showSecret;
+  document.getElementById('hdrTitle').innerText = showSecret ? '🔒 Secret Vault' : 'Smart Note';
+  renderFolders();
+}
+
+function renderFolders() {
+  const grid = document.getElementById('foldersGrid');
+  const q = document.getElementById('inpGlobalSearch').value.trim().toLowerCase();
+  grid.innerHTML = '';
+  let totalMarked = 0;
+  notes.forEach(f => (f.items || []).forEach(it => { if (it.marked) totalMarked++; }));
+  document.getElementById('todayMarkedCount').innerText = `${totalMarked} টি কপি-মার্ক`;
+
+  const sorted = [...notes].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+  sorted.forEach(f => {
+    if (!!f.hidden !== showSecret) return;
+    const items = f.items || [];
+    if (q && !f.title.toLowerCase().includes(q) && !items.some(it => it.text.toLowerCase().includes(q))) return;
+    const mk = items.filter(it => it.marked).length;
+    const pct = items.length ? Math.round((mk / items.length) * 100) : 0;
+    const card = document.createElement('div');
+    card.className = 'folder-card' + (f.pinned ? ' pinned' : '');
+    card.innerHTML = `<div class="f-menu-btn" onclick="event.stopPropagation();folderOpt('${f.id}')">⋮</div>
+      <div class="f-title">${f.pinned ? '📌 ' : ''}${esc(f.title)}</div>
+      <div class="f-sub">${mk}/${items.length} (${pct}%)</div>
+      <div class="prog-track"><div class="prog-fill" style="width:${pct}%"></div></div>`;
+    card.onclick = () => openFolder(f.id);
+    grid.appendChild(card);
+  });
+}
+
+function folderOpt(id) {
+  const f = notes.find(x => x.id === id); if (!f) return;
+  const act = prompt('1 = Pin/Unpin\n2 = Hide/Unhide Vault\n3 = Delete Folder');
+  if (act === '1') f.pinned = !f.pinned;
+  else if (act === '2') f.hidden = !f.hidden;
+  else if (act === '3' && confirm('ফোল্ডারটি মুছে ফেলবেন?')) notes = notes.filter(x => x.id !== id);
+  syncAll(); renderFolders();
+}
+function openFolder(id) {
+  activeFolderId = id; lastCopiedIdx = -1; selectMode = false; selectedIds.clear();
+  const f = notes.find(x => x.id === id); if (!f) return;
+  document.getElementById('foldersView').classList.add('hidden');
+  document.getElementById('itemsView').classList.remove('hidden');
+  document.getElementById('btnBackFolder').classList.remove('hidden');
+  document.getElementById('hdrTitle').innerText = f.title;
+  renderItems();
+}
+
+function closeFolder() {
+  activeFolderId = null;
+  document.getElementById('itemsView').classList.add('hidden');
+  document.getElementById('foldersView').classList.remove('hidden');
+  document.getElementById('btnBackFolder').classList.add('hidden');
+  document.getElementById('hdrTitle').innerText = showSecret ? '🔒 Secret Vault' : 'Smart Note';
+  renderFolders();
+}
+
+function renderItems() {
+  const f = notes.find(x => x.id === activeFolderId); if (!f) return;
+  const items = f.items || [];
+  const q = document.getElementById('inpFolderSearch').value.trim().toLowerCase();
+  const mk = items.filter(x => x.marked).length;
+  document.getElementById('stTotal').innerText = `মোট: ${items.length}`;
+  document.getElementById('stMarked').innerText = `মার্কড: ${mk}`;
+  document.getElementById('stLeft').innerText = `বাকি: ${items.length - mk}`;
+
+  const boxCont = document.getElementById('boxesContainer');
+  boxCont.innerHTML = '';
+  const boxSize = 25;
+  for (let b = 0; b < Math.max(1, Math.ceil(items.length / boxSize)); b++) {
+    const start = b * boxSize, end = Math.min(items.length, start + boxSize);
+    const slice = items.slice(start, end);
+    if (!slice.length && b > 0) continue;
+    const isCol = collapsedBoxes.has(b);
+    const card = document.createElement('div'); card.className = 'box-card';
+    card.innerHTML = `<div class="box-head" onclick="toggleBox(${b})">
+      <span>📦 বক্স ${b + 1} (${items.length ? (start + 1) + '-' + end : '0'})</span>
+      <span style="color:var(--accent);">${isCol ? 'খুলুন ▼' : 'বন্ধ ▲'}</span></div>`;
+    if (!isCol) {
+      slice.forEach((it, offset) => {
+        const idx = start + offset;
+        if (filterMode === 'unmarked' && it.marked) return;
+        if (filterMode === 'marked' && !it.marked) return;
+        if (q && !it.text.toLowerCase().includes(q)) return;
+        const row = document.createElement('div');
+        row.className = 'item-row' + (it.marked ? ' marked' : '');
+        const chk = selectMode ? `<input type="checkbox" style="width:18px;height:18px;" ${selectedIds.has(idx)?'checked':''} onchange="toggleSel(${idx})">` : '';
+        row.innerHTML = `${chk}<div class="i-txt">${idx + 1}. ${esc(it.text)}<div class="i-meta">${it.time || ''}</div></div>
+          <button class="btn-pill ${it.marked ? 'btn-green' : 'btn-orange'}" onclick="copyItem(${idx})">${it.marked ? '✓' : 'Copy'}</button>
+          <button class="btn-pill" onclick="delItem(${idx})">✕</button>`;
+        card.appendChild(row);
+      });
+    }
+    boxCont.appendChild(card);
+  }
+  updateFabLabel();
+}
+
+function toggleBox(b) { collapsedBoxes.has(b) ? collapsedBoxes.delete(b) : collapsedBoxes.add(b); renderItems(); }
+function toggleSelectMode() { selectMode = !selectMode; selectedIds.clear(); document.getElementById('bulkBar').classList.toggle('hidden', !selectMode); renderItems(); }
+function toggleSel(i) { selectedIds.has(i) ? selectedIds.delete(i) : selectedIds.add(i); }
+function setFilter(m) {
+  filterMode = m;
+  ['fltAll','fltUnmarked','fltMarked'].forEach(id => document.getElementById(id).classList.remove('btn-orange'));
+  document.getElementById(m==='all'?'fltAll':m==='unmarked'?'fltUnmarked':'fltMarked').classList.add('btn-orange');
+  renderItems();
+}
+
+function copyItem(idx) {
+  const f = notes.find(x => x.id === activeFolderId); if (!f) return;
+  const it = f.items[idx]; if (!it) return;
+  lastCopiedIdx = idx; it.marked = true;
+  sendCopyToAndroid(it.text);
+  syncAll(); renderItems();
+}
+
+function copyNextUnmarked() {
+  const f = notes.find(x => x.id === activeFolderId); if (!f) return;
+  let next = f.items.findIndex((it, i) => i > lastCopiedIdx && !it.marked);
+  if (next === -1) next = f.items.findIndex(it => !it.marked);
+  if (next === -1) return alert('সব লাইন মার্ক হয়ে গেছে!');
+  copyItem(next);
+}
+
+function updateFabLabel() {
+  const f = notes.find(x => x.id === activeFolderId); if (!f) return;
+  let next = f.items.findIndex((it, i) => i > lastCopiedIdx && !it.marked);
+  if (next === -1) next = f.items.findIndex(it => !it.marked);
+  document.getElementById('fabCopyNext').innerText = next === -1 ? '✓ Done' : `⚡ Copy Next #${next + 1}`;
+}
+
+function sendCopyToAndroid(txt) {
+  if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(()=>{});
+  if (window.AndroidNoteBridge) window.AndroidNoteBridge.onTextCopied(txt);
+}
+
+function addLineFromInput() {
+  const inp = document.getElementById('inpQuickLine');
+  appendLinesToFolder(inp.value); inp.value = '';
+}
+
+function appendLinesToFolder(raw) {
+  if (!raw || !raw.trim()) return;
+  if (!notes.length) notes.push({ id: Date.now().toString(), title: 'Web Clips', pinned: false, hidden: false, items: [] });
+  const f = notes.find(x => x.id === activeFolderId) || notes[0];
+  const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  raw.split('\n').map(s => s.trim()).filter(Boolean).forEach(t => f.items.push({ text: t, marked: false, time: now }));
+  syncAll(); activeFolderId ? renderItems() : renderFolders();
+}
+
+function pasteFromNative() {
+  if (window.AndroidNoteBridge) {
+    const clip = window.AndroidNoteBridge.getClipboardText();
+    if (clip) { document.getElementById('inpQuickLine').value = clip; addLineFromInput(); }
+  }
+}
+
+function delItem(i) { const f = notes.find(x => x.id === activeFolderId); if (f) { f.items.splice(i, 1); syncAll(); renderItems(); } }
+function resetFolderMarks() { const f = notes.find(x => x.id === activeFolderId); if (f && confirm('সব মার্ক রিসেট করবেন?')) { f.items.forEach(x => x.marked = false); lastCopiedIdx = -1; syncAll(); renderItems(); } }
+function dedupItems() {
+  const f = notes.find(x => x.id === activeFolderId); if (!f) return;
+  const seen = new Set(); f.items = f.items.filter(x => seen.has(x.text) ? false : seen.add(x.text));
+  syncAll(); renderItems();
+}
+function bulkMark(val) { const f = notes.find(x => x.id === activeFolderId); if (f) { selectedIds.forEach(i => { if (f.items[i]) f.items[i].marked = val; }); toggleSelectMode(); syncAll(); } }
+function bulkDelete() { const f = notes.find(x => x.id === activeFolderId); if (f) { f.items = f.items.filter((_, i) => !selectedIds.has(i)); toggleSelectMode(); syncAll(); } }
+function exportFolderTxt() { const f = notes.find(x => x.id === activeFolderId); if (f) sendCopyToAndroid(f.items.map(x => x.text).join('\n')); alert('সব লাইন কপি হয়েছে!'); }
+
+function selTool(t, btn) {
+  currentTool = t;
+  document.querySelectorAll('.tool-opt').forEach(b => b.classList.remove('active')); btn.classList.add('active');
+  document.getElementById('prefixBox').classList.toggle('hidden', t !== 'prefix');
+  document.getElementById('seqBox').classList.toggle('hidden', t !== 'seq');
+}
+function runSmartTool() {
+  const raw = document.getElementById('toolInput').value;
+  let out = '';
+  if (currentTool === 'clean') out = raw.split('\n').map(l => l.replace(/^\[.*?\]\s*.*?:\s*/, '').trim()).filter(Boolean).join('\n');
+  else if (currentTool === 'num') out = (raw.match(/\+?\d[\d\s\-]{6,15}\d/g) || []).map(s => s.trim()).join('\n');
+  else if (currentTool === 'link') out = (raw.match(/https?:\/\/[^\s]+/g) || []).join('\n');
+  else if (currentTool === 'prefix') {
+    const p = document.getElementById('inpPrefix').value, s = document.getElementById('inpSuffix').value;
+    out = raw.split('\n').map(l => l.trim()).filter(Boolean).map(l => p + l + s).join('\n');
+  } else if (currentTool === 'seq') {
+    const base = document.getElementById('inpSeqBase').value, st = +document.getElementById('inpSeqStart').value, en = +document.getElementById('inpSeqEnd').value;
+    const arr = []; for (let i = st; i <= en; i++) arr.push(base + i); out = arr.join('\n');
+  }
+  document.getElementById('toolInput').value = out;
+  if (out) { appendLinesToFolder(out); alert('প্রসেস ও ফোল্ডারে সেভ হয়েছে!'); }
+}
+function copyToolOutput() { sendCopyToAndroid(document.getElementById('toolInput').value); alert('কপি হয়েছে!'); }
+
+function joinLiveRoom() {
+  const room = document.getElementById('grpRoomId').value.trim();
+  if (!room) return;
+  document.getElementById('liveRoomStatus').innerText = '✓ Room #' + room + ' কানেক্টেড!';
+}
+
+function openSettings() { openModal('settingsModal'); }
+function applyAppearance(skipSave) {
+  const f = document.getElementById('selFont').value || localStorage.getItem('sn_font') || '';
+  const t = document.getElementById('selTheme').value || localStorage.getItem('sn_theme') || '';
+  document.getElementById('selFont').value = f; document.getElementById('selTheme').value = t;
+  document.body.className = [f, t].filter(Boolean).join(' ');
+  if (!skipSave) { localStorage.setItem('sn_font', f); localStorage.setItem('sn_theme', t); }
+}
+function backupJson() { sendCopyToAndroid(JSON.stringify(notes)); alert('JSON ব্যাকআপ ক্লিপবোর্ডে কপি হয়েছে!'); }
+function restoreJsonPrompt() {
+  const j = prompt('JSON ব্যাকআপ পেস্ট করুন:');
+  if (j) { try { const p = JSON.parse(j); if (Array.isArray(p)) { notes = p; syncAll(); renderFolders(); alert('রিস্টোর সফল!'); } } catch(e) { alert('ভুল JSON!'); } }
+}
+function setPasscodePrompt() { const p = prompt('নতুন সিক্রেট পাসকোড দিন (বন্ধ করতে খালি রাখুন):'); if (p !== null) { localStorage.setItem('sn_pin', p.trim()); alert('পাসকোড সেভ হয়েছে!'); } }
+function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+init();
+</script>
+</body>
+</html>

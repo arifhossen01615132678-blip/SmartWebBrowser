@@ -347,7 +347,9 @@ class MainActivity : AppCompatActivity() {
                 navBtnWebDesktopToggle.visibility = if (activeApp != null) View.VISIBLE else View.GONE
                 navBtnWebDesktopToggle.text = if (activeApp?.isDesktop == true) "Desktop" else "Mobile"
                 navBtn4Switch.visibility = View.VISIBLE
-                navBtn5Tabs.visibility = View.GONE
+                                navBtn5Tabs.visibility = View.VISIBLE
+                navBtn5Tabs.text = "[ ${activeWebApps.size} ]"
+
                 navBtn6Menu.visibility = View.GONE
             }
             2 -> {
@@ -447,7 +449,11 @@ class MainActivity : AppCompatActivity() {
             updateBottomBarForMode()
         }
         navBtn4Switch.setOnClickListener { showQuickModeSwitchSheet() }
-        navBtn5Tabs.setOnClickListener { if (currentMode == 0) showPremiumTabsSheet() }
+                navBtn5Tabs.setOnClickListener {
+            if (currentMode == 0) showPremiumTabsSheet()
+            else if (currentMode == 1) showRecentWebAppsSheet()
+        }
+
         navBtn6Menu.setOnClickListener { if (currentMode == 0) openViaBrowserMenu() }
     }
     private fun showQuickModeSwitchSheet() {
@@ -577,20 +583,27 @@ class MainActivity : AppCompatActivity() {
             addJavascriptInterface(SmartWebBridge(), "SmartBridge")
             CookieManager.getInstance().setAcceptCookie(!incognito)
 
-            setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+                        setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
                 if (!isWebApp && currentMode == 0 && browserWebContainer.visibility == View.VISIBLE) {
                     val dy = scrollY - oldScrollY
                     if (dy > 25 && scrollY > 160 && !barsHidden) {
                         barsHidden = true
-                        browserTopBar.animate().translationY(-220f).setDuration(180).start()
-                        fixedBottomNavBar.animate().translationY(160f).setDuration(180).start()
+                        browserTopBar.animate().translationY(-browserTopBar.height.toFloat()).setDuration(180).withEndAction {
+                            if (barsHidden) browserTopBar.visibility = View.GONE
+                        }.start()
+                        fixedBottomNavBar.animate().translationY(fixedBottomNavBar.height.toFloat()).setDuration(180).withEndAction {
+                            if (barsHidden) fixedBottomNavBar.visibility = View.GONE
+                        }.start()
                     } else if ((dy < -25 || scrollY <= 40) && barsHidden) {
                         barsHidden = false
+                        browserTopBar.visibility = View.VISIBLE
+                        fixedBottomNavBar.visibility = View.VISIBLE
                         browserTopBar.animate().translationY(0f).setDuration(180).start()
                         fixedBottomNavBar.animate().translationY(0f).setDuration(180).start()
                     }
                 }
             }
+
 
             setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
                 try {
@@ -790,6 +803,87 @@ class MainActivity : AppCompatActivity() {
         dialog.setContentView(root)
         dialog.show()
     }
+        private fun showRecentWebAppsSheet() {
+        val dialog = BottomSheetDialog(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#141518"))
+            setPadding(28, 22, 28, 24)
+        }
+        val topHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(4, 0, 4, 14)
+        }
+        topHeader.addView(TextView(this).apply {
+            text = if (isBn) "রিসেন্ট ওয়েবঅ্যাপস (${activeWebApps.size})" else "Recent WebApps (${activeWebApps.size})"
+            setTextColor(Color.WHITE); textSize = 15.5f
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        topHeader.addView(TextView(this).apply {
+            text = "✕"
+            setTextColor(Color.parseColor("#94A3B8")); textSize = 17f; setPadding(16, 4, 8, 4)
+            setOnClickListener { dialog.dismiss() }
+        })
+        root.addView(topHeader)
+
+        if (activeWebApps.isEmpty()) {
+            root.addView(TextView(this).apply {
+                text = if (isBn) "এখনো কোনো ওয়েবঅ্যাপ চালু নেই" else "No active WebApps running"
+                setTextColor(Color.parseColor("#94A3B8")); textSize = 13f
+                setPadding(8, 12, 8, 20)
+            })
+        } else {
+            activeWebApps.forEachIndexed { idx, app ->
+                val isSel = idx == currentWebAppIndex
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = SmartProFeatures.makeMinimalCard(if (isSel) "#243046" else "#1E2026", 11f)
+                    setPadding(22, 16, 16, 16)
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 10 }
+                    setOnClickListener { dialog.dismiss(); selectWebAppTab(idx) }
+                }
+                row.addView(TextView(this).apply {
+                    text = app.name + if (isSel) "  •  Active" else ""
+                    setTextColor(if (isSel) Color.parseColor("#60A5FA") else Color.WHITE)
+                    textSize = 13.5f; maxLines = 1
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                row.addView(TextView(this).apply {
+                    text = "✕"; setTextColor(Color.parseColor("#F87171")); textSize = 15f; setPadding(18, 6, 10, 6)
+                    setOnClickListener {
+                        dialog.dismiss()
+                        app.webView.destroy()
+                        activeWebApps.removeAt(idx)
+                        selectWebAppTab((idx - 1).coerceAtLeast(-1))
+                    }
+                })
+                root.addView(row)
+            }
+        }
+
+        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 6, 0, 0) }
+        fun slimPill(label: String, bgHex: String, onClick: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = label; setTextColor(Color.WHITE); textSize = 12.5f; gravity = Gravity.CENTER
+                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_glass_pill)?.mutate()?.apply { setTint(Color.parseColor(bgHex)) }
+                setPadding(16, 18, 16, 18)
+                setOnClickListener { dialog.dismiss(); onClick() }
+            }
+        }
+        btnRow.addView(slimPill(if (isBn) "+ নতুন অ্যাপ" else "+ New App", "#2563EB") { selectWebAppTab(-1) },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 10 })
+        btnRow.addView(slimPill(if (isBn) "Social Media" else "Social Media", "#2A2E37") {
+            SmartProFeatures.showSocialMediaManagerDialog(this, isBn) { name, url, isDesk ->
+                openWebAppInTab(name, url, isDesk)
+            }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        root.addView(btnRow)
+        dialog.setContentView(root)
+        dialog.show()
+    }
+
     private fun setupWebAppControls() {
         findViewById<TextView>(R.id.btnOpenSocialMediaDrawer).setOnClickListener {
             SmartProFeatures.showSocialMediaManagerDialog(this, isBn) { name, url, isDesk ->

@@ -15,132 +15,67 @@
         android:id="@+id/themeTintOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#66121316" />
+        android:background="#55121316" />
 
-    <LinearLayout
+    <!-- মূল ফুল-স্ক্রিন ওয়ার্কস্পেস -->
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:layout_height="match_parent">
 
-        <!-- ওয়েবসাইট চালানোর সময় মিনিমাল টপ অ্যাড্রেস বার (স্ক্রল করলে অটো-হাইড হবে) -->
-        <LinearLayout
-            android:id="@+id/browserTopBar"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:layout_marginHorizontal="10dp"
-            android:layout_marginTop="28dp"
-            android:layout_marginBottom="4dp"
-            android:background="@drawable/bg_glass_pill"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="12dp"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/tvEngineBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="6dp"
-                android:text="G"
-                android:textColor="#60A5FA"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/etBrowserUrl"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="@null"
-                android:hint="Search or type URL..."
-                android:imeOptions="actionGo"
-                android:inputType="textUri"
-                android:paddingHorizontal="8dp"
-                android:singleLine="true"
-                android:textColor="#F8FAFC"
-                android:textColorHint="#94A3B8"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/btnBrowserPasteGo"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:gravity="center"
-                android:text="⎘"
-                android:textColor="#CBD5E1"
-                android:textSize="16sp" />
-
-            <TextView
-                android:id="@+id/btnBrowserReload"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:gravity="center"
-                android:text="↻"
-                android:textColor="#E2E8F0"
-                android:textSize="18sp" />
-        </LinearLayout>
-
-        <ProgressBar
-            android:id="@+id/pageProgressBar"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent"
-            android:layout_height="2dp"
-            android:max="100"
-            android:progressTint="#60A5FA"
-            android:visibility="gone" />
-
-        <!-- মূল ওয়ার্কস্পেস -->
+        <!-- সেকশন ১: Pro Browser (ফ্লোটিং ও ব্লিংক-মুক্ত ফুল-স্ক্রিন) -->
         <FrameLayout
+            android:id="@+id/browserSection"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1">
+            android:layout_height="match_parent">
 
-            <!-- সেকশন ১: Via-স্টাইল মিনিমাল ব্রাউজার (মাঝখানে লাইভ ঘড়ি, ইংরেজি-বাংলা-আরবি তারিখ ও সার্চ বার) -->
             <FrameLayout
-                android:id="@+id/browserSection"
+                android:id="@+id/browserWebContainer"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent">
+                android:layout_height="match_parent"
+                android:paddingBottom="50dp"
+                android:visibility="gone" />
 
-                <FrameLayout
-                    android:id="@+id/browserWebContainer"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:visibility="gone" />
+            <!-- হোম ভিউ: ড্র্যাগেবল বড় ঘড়ি, তারিখ ও সার্চ বার -->
+            <FrameLayout
+                android:id="@+id/browserHomeView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:paddingHorizontal="22dp">
 
                 <LinearLayout
-                    android:id="@+id/browserHomeView"
+                    android:id="@+id/draggableHomeWidget"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
                     android:gravity="center"
                     android:orientation="vertical"
-                    android:paddingHorizontal="22dp">
+                    android:paddingVertical="10dp">
 
                     <TextView
                         android:id="@+id/tvBrowserClock"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:letterSpacing="0.03"
+                        android:letterSpacing="0.02"
                         android:text="06:00 AM"
                         android:textColor="#F8FAFC"
-                        android:textSize="40sp"
+                        android:textSize="50sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tvBrowserDateAll"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:layout_marginBottom="26dp"
+                        android:layout_marginTop="2dp"
+                        android:layout_marginBottom="24dp"
                         android:gravity="center"
                         android:text="Wednesday, 9 Dec 2026"
-                        android:textColor="#CBD5E1"
-                        android:textSize="12.5sp" />
+                        android:textColor="#E2E8F0"
+                        android:textSize="13sp" />
 
-                    <!-- মাঝখানের মিনিমাল সার্চ বার -->
                     <LinearLayout
                         android:id="@+id/homeCenterSearchBox"
                         android:layout_width="match_parent"
-                        android:layout_height="48dp"
+                        android:layout_height="50dp"
                         android:background="@drawable/bg_glass_pill"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
@@ -152,7 +87,7 @@
                             android:layout_height="wrap_content"
                             android:text="G"
                             android:textColor="#60A5FA"
-                            android:textSize="14sp"
+                            android:textSize="15sp"
                             android:textStyle="bold" />
 
                         <EditText
@@ -168,12 +103,12 @@
                             android:singleLine="true"
                             android:textColor="#F8FAFC"
                             android:textColorHint="#94A3B8"
-                            android:textSize="14sp" />
+                            android:textSize="14.5sp" />
 
                         <TextView
                             android:id="@+id/btnHomePasteSearch"
-                            android:layout_width="30dp"
-                            android:layout_height="30dp"
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
                             android:gravity="center"
                             android:text="⎘"
                             android:textColor="#CBD5E1"
@@ -181,476 +116,250 @@
                     </LinearLayout>
                 </LinearLayout>
             </FrameLayout>
-            <!-- সেকশন ২: Standalone WebApps + Social Media বাটন + Smart Paste Chip -->
-            <FrameLayout
-                android:id="@+id/webAppSection"
+
+            <!-- ফ্লোটিং টপ অ্যাড্রেস বার (ব্লিংক ছাড়াই স্মুথ অ্যানিমেশনে হাইড/শো হবে) -->
+            <LinearLayout
+                android:id="@+id/browserTopBar"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:paddingTop="26dp"
+                android:layout_height="44dp"
+                android:layout_marginHorizontal="10dp"
+                android:layout_marginTop="28dp"
+                android:background="@drawable/bg_glass_pill"
+                android:elevation="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
                 android:visibility="gone">
 
-                <LinearLayout
-                    android:layout_width="match_parent"
+                <TextView
+                    android:id="@+id/tvEngineBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingHorizontal="6dp"
+                    android:text="G"
+                    android:textColor="#60A5FA"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/etBrowserUrl"
+                    android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:orientation="vertical">
+                    android:layout_weight="1"
+                    android:background="@null"
+                    android:hint="Search or type URL..."
+                    android:imeOptions="actionGo"
+                    android:inputType="textUri"
+                    android:paddingHorizontal="8dp"
+                    android:singleLine="true"
+                    android:textColor="#F8FAFC"
+                    android:textColorHint="#94A3B8"
+                    android:textSize="13sp" />
 
-                    <HorizontalScrollView
-                        android:layout_width="match_parent"
+                <TextView
+                    android:id="@+id/btnBrowserPasteGo"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:gravity="center"
+                    android:text="⎘"
+                    android:textColor="#CBD5E1"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/btnBrowserReload"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:gravity="center"
+                    android:text="↻"
+                    android:textColor="#E2E8F0"
+                    android:textSize="18sp" />
+            </LinearLayout>
+
+            <ProgressBar
+                android:id="@+id/pageProgressBar"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="2dp"
+                android:layout_marginTop="74dp"
+                android:max="100"
+                android:progressTint="#60A5FA"
+                android:visibility="gone" />
+        </FrameLayout>
+        <!-- সেকশন ২: Standalone WebApps + Social Media App Drawer -->
+        <FrameLayout
+            android:id="@+id/webAppSection"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:paddingTop="26dp"
+            android:paddingBottom="50dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical">
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingHorizontal="10dp"
+                    android:paddingBottom="6dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/webAppTabStrip"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:paddingHorizontal="10dp"
-                        android:paddingBottom="6dp"
-                        android:scrollbars="none">
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
 
-                        <LinearLayout
-                            android:id="@+id/webAppTabStrip"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal" />
-                    </HorizontalScrollView>
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1">
 
                     <FrameLayout
+                        android:id="@+id/webAppWebContainer"
                         android:layout_width="match_parent"
-                        android:layout_height="0dp"
-                        android:layout_weight="1">
+                        android:layout_height="match_parent" />
 
-                        <FrameLayout
-                            android:id="@+id/webAppWebContainer"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent" />
+                    <ScrollView
+                        android:id="@+id/webAppCreatorView"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:padding="14dp">
 
-                        <ScrollView
-                            android:id="@+id/webAppCreatorView"
+                        <LinearLayout
                             android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:padding="14dp">
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
 
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:orientation="vertical">
+                                android:background="@drawable/bg_glass_card"
+                                android:orientation="vertical"
+                                android:padding="16dp">
 
                                 <LinearLayout
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:background="@drawable/bg_glass_card"
-                                    android:orientation="vertical"
-                                    android:padding="16dp">
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal">
 
-                                    <LinearLayout
-                                        android:layout_width="match_parent"
+                                    <TextView
+                                        android:layout_width="0dp"
                                         android:layout_height="wrap_content"
-                                        android:gravity="center_vertical"
-                                        android:orientation="horizontal">
+                                        android:layout_weight="1"
+                                        android:text="WebApp Launcher"
+                                        android:textColor="#F8FAFC"
+                                        android:textSize="15.5sp"
+                                        android:textStyle="bold" />
 
-                                        <TextView
-                                            android:layout_width="0dp"
-                                            android:layout_height="wrap_content"
-                                            android:layout_weight="1"
-                                            android:text="WebApp Launcher"
-                                            android:textColor="#F8FAFC"
-                                            android:textSize="15.5sp"
-                                            android:textStyle="bold" />
-
-                                        <TextView
-                                            android:id="@+id/btnOpenSocialMediaDrawer"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="32dp"
-                                            android:background="@drawable/bg_glass_pill"
-                                            android:backgroundTint="#2563EB"
-                                            android:gravity="center"
-                                            android:paddingHorizontal="12dp"
-                                            android:text="Social Media"
-                                            android:textColor="#FFFFFF"
-                                            android:textSize="12sp"
-                                            android:textStyle="bold" />
-                                    </LinearLayout>
-
-                                    <EditText
-                                        android:id="@+id/etWebAppName"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="42dp"
-                                        android:layout_marginTop="10dp"
+                                    <TextView
+                                        android:id="@+id/btnOpenSocialMediaDrawer"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="32dp"
                                         android:background="@drawable/bg_glass_pill"
-                                        android:hint="App Name (e.g. ChatGPT)"
+                                        android:backgroundTint="#2563EB"
+                                        android:gravity="center"
                                         android:paddingHorizontal="14dp"
-                                        android:singleLine="true"
+                                        android:text="Social Media"
                                         android:textColor="#FFFFFF"
-                                        android:textColorHint="#94A3B8"
-                                        android:textSize="13sp" />
-
-                                    <EditText
-                                        android:id="@+id/etWebAppUrl"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="42dp"
-                                        android:layout_marginTop="8dp"
-                                        android:background="@drawable/bg_glass_pill"
-                                        android:hint="Website URL (https://...)"
-                                        android:inputType="textUri"
-                                        android:paddingHorizontal="14dp"
-                                        android:singleLine="true"
-                                        android:textColor="#FFFFFF"
-                                        android:textColorHint="#94A3B8"
-                                        android:textSize="13sp" />
-
-                                    <Button
-                                        android:id="@+id/btnLaunchWebApp"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="44dp"
-                                        android:layout_marginTop="10dp"
-                                        android:backgroundTint="#3B82F6"
-                                        android:text="Open as Standalone App"
-                                        android:textAllCaps="false"
-                                        android:textColor="#FFFFFF"
+                                        android:textSize="12sp"
                                         android:textStyle="bold" />
                                 </LinearLayout>
 
-                                <LinearLayout
-                                    android:id="@+id/savedWebAppsList"
+                                <EditText
+                                    android:id="@+id/etWebAppName"
                                     android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="12dp"
-                                    android:orientation="vertical" />
+                                    android:layout_height="42dp"
+                                    android:layout_marginTop="10dp"
+                                    android:background="@drawable/bg_glass_pill"
+                                    android:hint="App Name (e.g. ChatGPT)"
+                                    android:paddingHorizontal="14dp"
+                                    android:singleLine="true"
+                                    android:textColor="#FFFFFF"
+                                    android:textColorHint="#94A3B8"
+                                    android:textSize="13sp" />
+
+                                <EditText
+                                    android:id="@+id/etWebAppUrl"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="42dp"
+                                    android:layout_marginTop="8dp"
+                                    android:background="@drawable/bg_glass_pill"
+                                    android:hint="Website URL (https://...)"
+                                    android:inputType="textUri"
+                                    android:paddingHorizontal="14dp"
+                                    android:singleLine="true"
+                                    android:textColor="#FFFFFF"
+                                    android:textColorHint="#94A3B8"
+                                    android:textSize="13sp" />
+
+                                <Button
+                                    android:id="@+id/btnLaunchWebApp"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="44dp"
+                                    android:layout_marginTop="10dp"
+                                    android:backgroundTint="#3B82F6"
+                                    android:text="Open as Standalone App"
+                                    android:textAllCaps="false"
+                                    android:textColor="#FFFFFF"
+                                    android:textStyle="bold" />
                             </LinearLayout>
-                        </ScrollView>
-                    </FrameLayout>
-                </LinearLayout>
 
-                <TextView
-                    android:id="@+id/chipSmartPaste"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:layout_gravity="bottom|center_horizontal"
-                    android:layout_marginBottom="10dp"
-                    android:background="@drawable/bg_glass_pill"
-                    android:backgroundTint="#10B981"
-                    android:elevation="8dp"
-                    android:gravity="center"
-                    android:paddingHorizontal="16dp"
-                    android:text="Paste Here"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-            </FrameLayout>
-            <!-- সেকশন ৩: Smart Note (Cloud Sync + Offline Mode) -->
-            <FrameLayout
-                android:id="@+id/smartNoteSection"
+                            <GridLayout
+                                android:id="@+id/savedWebAppsGrid"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="14dp"
+                                android:columnCount="4" />
+                        </LinearLayout>
+                    </ScrollView>
+                </FrameLayout>
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/chipSmartPaste"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="10dp"
+                android:background="@drawable/bg_glass_pill"
+                android:backgroundTint="#10B981"
+                android:elevation="8dp"
+                android:gravity="center"
+                android:paddingHorizontal="16dp"
+                android:text="Paste Here"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </FrameLayout>
+        <!-- সেকশন ৩: আপনার আসল HTML Smart Note ইঞ্জিন -->
+        <FrameLayout
+            android:id="@+id/smartNoteSection"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:paddingTop="24dp"
+            android:paddingBottom="50dp"
+            android:visibility="gone">
+
+            <WebView
+                android:id="@+id/smartNoteWebView"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:paddingTop="26dp"
-                android:visibility="gone">
-
-                <LinearLayout
-                    android:id="@+id/noteAuthBox"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:gravity="center"
-                    android:orientation="vertical"
-                    android:padding="20dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/bg_glass_card"
-                        android:orientation="vertical"
-                        android:padding="20dp">
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Smart Note Cloud Sync"
-                            android:textColor="#FF9800"
-                            android:textSize="18sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:layout_marginBottom="12dp"
-                            android:text="ক্লাউড ব্যাকআপ পেতে লগইন করুন অথবা অফলাইনে চালান"
-                            android:textColor="#94A3B8"
-                            android:textSize="12sp" />
-
-                        <EditText
-                            android:id="@+id/etCloudEmail"
-                            android:layout_width="match_parent"
-                            android:layout_height="44dp"
-                            android:background="@drawable/bg_glass_pill"
-                            android:hint="আপনার Gmail অ্যাড্রেস"
-                            android:inputType="textEmailAddress"
-                            android:paddingHorizontal="14dp"
-                            android:textColor="#FFFFFF"
-                            android:textColorHint="#94A3B8"
-                            android:textSize="13sp" />
-
-                        <EditText
-                            android:id="@+id/etCloudPass"
-                            android:layout_width="match_parent"
-                            android:layout_height="44dp"
-                            android:layout_marginTop="8dp"
-                            android:background="@drawable/bg_glass_pill"
-                            android:hint="পাসওয়ার্ড দিন"
-                            android:inputType="textPassword"
-                            android:paddingHorizontal="14dp"
-                            android:textColor="#FFFFFF"
-                            android:textColorHint="#94A3B8"
-                            android:textSize="13sp" />
-
-                        <Button
-                            android:id="@+id/btnCloudLogin"
-                            android:layout_width="match_parent"
-                            android:layout_height="44dp"
-                            android:layout_marginTop="12dp"
-                            android:backgroundTint="#FF9800"
-                            android:text="লগইন ও ডাটা রিস্টোর"
-                            android:textAllCaps="false"
-                            android:textColor="#000000"
-                            android:textStyle="bold" />
-
-                        <Button
-                            android:id="@+id/btnNoteOfflineMode"
-                            android:layout_width="match_parent"
-                            android:layout_height="40dp"
-                            android:layout_marginTop="8dp"
-                            android:backgroundTint="#334155"
-                            android:text="Offline Mode (লগইন ছাড়াই চালান)"
-                            android:textAllCaps="false"
-                            android:textColor="#E2E8F0"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-                </LinearLayout>
-                <LinearLayout
-                    android:id="@+id/noteWorkspace"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:orientation="vertical"
-                    android:paddingHorizontal="10dp"
-                    android:visibility="gone">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="38dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:id="@+id/tvNoteHeaderTitle"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="Smart Note"
-                            android:textColor="#FF9800"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/btnNoteTools"
-                            android:layout_width="wrap_content"
-                            android:layout_height="30dp"
-                            android:background="@drawable/bg_glass_pill"
-                            android:gravity="center"
-                            android:paddingHorizontal="10dp"
-                            android:text="Tools"
-                            android:textColor="#38BDF8"
-                            android:textSize="11.5sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/btnNotePhotoOcr"
-                            android:layout_width="wrap_content"
-                            android:layout_height="30dp"
-                            android:layout_marginStart="6dp"
-                            android:background="@drawable/bg_glass_pill"
-                            android:gravity="center"
-                            android:paddingHorizontal="10dp"
-                            android:text="+ OCR"
-                            android:textColor="#10B981"
-                            android:textSize="11.5sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/noteFoldersView"
-                        android:layout_width="match_parent"
-                        android:layout_height="0dp"
-                        android:layout_marginTop="8dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal">
-
-                            <EditText
-                                android:id="@+id/etNewFolderName"
-                                android:layout_width="0dp"
-                                android:layout_height="40dp"
-                                android:layout_weight="1"
-                                android:background="@drawable/bg_glass_pill"
-                                android:hint="নতুন ফোল্ডারের নাম..."
-                                android:paddingHorizontal="14dp"
-                                android:singleLine="true"
-                                android:textColor="#FFFFFF"
-                                android:textColorHint="#94A3B8"
-                                android:textSize="13sp" />
-
-                            <Button
-                                android:id="@+id/btnCreateFolder"
-                                android:layout_width="wrap_content"
-                                android:layout_height="40dp"
-                                android:layout_marginStart="6dp"
-                                android:backgroundTint="#FF9800"
-                                android:text="+ তৈরি"
-                                android:textColor="#000000"
-                                android:textStyle="bold" />
-                        </LinearLayout>
-
-                        <EditText
-                            android:id="@+id/etNoteGlobalSearch"
-                            android:layout_width="match_parent"
-                            android:layout_height="36dp"
-                            android:layout_marginTop="6dp"
-                            android:background="@drawable/bg_glass_pill"
-                            android:hint="সব ফোল্ডারে খুঁজুন..."
-                            android:paddingHorizontal="14dp"
-                            android:singleLine="true"
-                            android:textColor="#FFFFFF"
-                            android:textColorHint="#94A3B8"
-                            android:textSize="12sp" />
-
-                        <ScrollView
-                            android:layout_width="match_parent"
-                            android:layout_height="0dp"
-                            android:layout_marginTop="8dp"
-                            android:layout_weight="1">
-
-                            <LinearLayout
-                                android:id="@+id/foldersListContainer"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="vertical" />
-                        </ScrollView>
-                    </LinearLayout>
-                    <LinearLayout
-                        android:id="@+id/noteItemsView"
-                        android:layout_width="match_parent"
-                        android:layout_height="0dp"
-                        android:layout_marginTop="6dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal"
-                            android:paddingBottom="4dp">
-
-                            <TextView
-                                android:id="@+id/tvNoteStats"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Total: 0 | Marked: 0"
-                                android:textColor="#94A3B8"
-                                android:textSize="11.5sp" />
-
-                            <TextView
-                                android:id="@+id/btnNoteFilter"
-                                android:layout_width="wrap_content"
-                                android:layout_height="26dp"
-                                android:layout_marginEnd="6dp"
-                                android:background="@drawable/bg_glass_pill"
-                                android:gravity="center"
-                                android:paddingHorizontal="10dp"
-                                android:text="ALL"
-                                android:textColor="#CBD5E1"
-                                android:textSize="10.5sp" />
-
-                            <TextView
-                                android:id="@+id/btnNoteDedup"
-                                android:layout_width="wrap_content"
-                                android:layout_height="26dp"
-                                android:background="@drawable/bg_glass_pill"
-                                android:gravity="center"
-                                android:paddingHorizontal="10dp"
-                                android:text="Dedup"
-                                android:textColor="#FCA5A5"
-                                android:textSize="10.5sp" />
-                        </LinearLayout>
-
-                        <ScrollView
-                            android:id="@+id/noteItemsScroll"
-                            android:layout_width="match_parent"
-                            android:layout_height="0dp"
-                            android:layout_weight="1">
-
-                            <LinearLayout
-                                android:id="@+id/noteItemsContainer"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="vertical" />
-                        </ScrollView>
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:layout_marginBottom="4dp"
-                            android:background="@drawable/bg_glass_pill"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal"
-                            android:paddingHorizontal="10dp"
-                            android:paddingVertical="4dp">
-
-                            <EditText
-                                android:id="@+id/etQuickNoteLine"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:background="@null"
-                                android:hint="নতুন লাইন লিখুন বা পেস্ট করুন..."
-                                android:maxLines="3"
-                                android:paddingHorizontal="6dp"
-                                android:textColor="#FFFFFF"
-                                android:textColorHint="#94A3B8"
-                                android:textSize="13sp" />
-
-                            <TextView
-                                android:id="@+id/btnNotePasteLine"
-                                android:layout_width="32dp"
-                                android:layout_height="32dp"
-                                android:gravity="center"
-                                android:text="⎘"
-                                android:textColor="#CBD5E1"
-                                android:textSize="15sp" />
-
-                            <TextView
-                                android:id="@+id/btnSendNoteLine"
-                                android:layout_width="34dp"
-                                android:layout_height="34dp"
-                                android:background="@drawable/bg_glass_pill"
-                                android:backgroundTint="#FF9800"
-                                android:gravity="center"
-                                android:text="➤"
-                                android:textColor="#000000"
-                                android:textSize="15sp"
-                                android:textStyle="bold" />
-                        </LinearLayout>
-                    </LinearLayout>
-                </LinearLayout>
-            </FrameLayout>
+                android:layout_height="match_parent" />
         </FrameLayout>
 
-        <!-- নিচের ফিক্সড স্লিম নেভিগেশন বার -->
+        <!-- নিচের ফিক্সড স্লিম নেভিগেশন বার (ব্লিংক-মুক্ত ও Swipe-Up সমর্থিত) -->
         <LinearLayout
             android:id="@+id/fixedBottomNavBar"
             android:layout_width="match_parent"
             android:layout_height="50dp"
-            android:background="#EB121316"
+            android:layout_gravity="bottom"
+            android:background="#F2121316"
+            android:elevation="8dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingHorizontal="6dp">
@@ -684,10 +393,10 @@
                 android:layout_width="wrap_content"
                 android:layout_height="32dp"
                 android:background="@drawable/bg_glass_pill"
-                android:backgroundTint="#FF9800"
+                android:backgroundTint="#38BDF8"
                 android:gravity="center"
                 android:paddingHorizontal="12dp"
-                android:text="Copy Next"
+                android:text="Mini Note"
                 android:textColor="#000000"
                 android:textSize="11.5sp"
                 android:textStyle="bold"
@@ -735,5 +444,5 @@
                 android:src="@drawable/ic_nav_menu" />
         </LinearLayout>
 
-    </LinearLayout>
+    </FrameLayout>
 </FrameLayout>

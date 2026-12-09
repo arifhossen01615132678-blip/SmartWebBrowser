@@ -1,15 +1,13 @@
 package com.smart.webbrowser
 
 import android.app.AlertDialog
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.net.Uri
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
-import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.widget.*
@@ -29,8 +27,13 @@ object SmartProFeatures {
     var isWebNightMode = false
     var isDesktopMode = false
     var isIncognitoMode = false
-    var currentSearchEngine = 0 // 0=Google, 1=DuckDuckGo, 2=Bing, 3=Brave
-    var currentThemeIndex = 0 // 0=Midnight OLED, 1=Cyber Neon, 2=Emerald Glass, 3=Sunset Gold
+    var isDoNotTrack = true
+    var isDisableWebRtc = true
+    var isRestoreTabs = true
+    var isClearOnExit = false
+    var currentSearchEngine = 0
+    var currentThemeIndex = 0
+    var pageTextZoom = 100
 
     val searchEngines = listOf(
         Triple("Google", "G", "https://google.com"),
@@ -40,10 +43,10 @@ object SmartProFeatures {
     )
 
     val themes = listOf(
-        Triple("🌌 Midnight OLED", "#070B14", "#3B82F6"),
-        Triple("🔮 Cyber Neon", "#130722", "#A855F7"),
-        Triple("🌲 Emerald Glass", "#041C15", "#10B981"),
-        Triple("🌅 Sunset Gold", "#1F0F08", "#F59E0B")
+        Triple("Via Dark", "#121316", "#60A5FA"),
+        Triple("Midnight OLED", "#050810", "#38BDF8"),
+        Triple("Amethyst", "#140C24", "#A78BFA"),
+        Triple("Forest Slate", "#081713", "#34D399")
     )
 
     private val adDomains = setOf(
@@ -52,12 +55,11 @@ object SmartProFeatures {
         "moatads.com", "scorecardresearch.com", "zedo.com", "adroll.com", "popads.net",
         "propellerads.com", "exoclick.com", "juicyads.com", "trafficjunky.com", "mgid.com"
     )
-
-    private val dohClient: OkHttpClient by lazy {
+    val dohClient: OkHttpClient by lazy {
         val bootstrap = OkHttpClient.Builder().build()
         val dns = DnsOverHttps.Builder()
             .client(bootstrap)
-            .url("https://cloudflare-dns.com".toHttpUrl())
+            .url("https://cloudflare-dns.com/dns-query".toHttpUrl())
             .bootstrapDnsHosts(InetAddress.getByName("1.1.1.1"), InetAddress.getByName("1.0.0.1"))
             .build()
         bootstrap.newBuilder().dns(dns).build()
@@ -71,7 +73,15 @@ object SmartProFeatures {
     fun emptyResponse(): WebResourceResponse =
         WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
 
-    fun injectWebAppAndSmartScripts(webView: WebView?, isWebApp: Boolean, copiedText: String) {
+    fun makeMinimalCard(bgHex: String = "#1E2025", radiusDp: Float = 16f): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(Color.parseColor(bgHex))
+            cornerRadius = radiusDp * 2.5f
+            setStroke(1, Color.parseColor("#2E323B"))
+        }
+    }
+
+    fun injectSmartWebScripts(webView: WebView?, isWebApp: Boolean, useDesktop: Boolean, copiedText: String) {
         if (webView == null) return
         val safeCopied = copiedText.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n")
         val js = """
@@ -89,16 +99,36 @@ object SmartProFeatures {
                         })(window.matchMedia);
                     } catch(e) {}
                 }
-                if ($isAdBlockEnabled) {
-                    var style = document.getElementById('smart-adblock-css') || document.createElement('style');
-                    style.id = 'smart-adblock-css';
-                    style.innerHTML = '[id*="google_ads"], [class*="adsbygoogle"], [id*="ad-banner"], .ad-container, .sponsored-ad { display: none !important; }';
-                    document.head && document.head.appendChild(style);
+                if ($isDisableWebRtc) {
+                    try { navigator.mediaDevices.getUserMedia = undefined; window.RTCPeerConnection = undefined; } catch(e) {}
                 }
-                if ($isWebNightMode) {
-                    document.documentElement.style.filter = 'invert(0.9) hue-rotate(180deg)';
+                var vp = document.querySelector('meta[name="viewport"]');
+                if (!vp) {
+                    vp = document.createElement('meta');
+                    vp.name = 'viewport';
+                    document.head && document.head.appendChild(vp);
+                }
+                if ($useDesktop) {
+                    vp.setAttribute('content', 'width=1200, initial-scale=0.35, minimum-scale=0.15, maximum-scale=5.0, user-scalable=yes');
                 } else {
-                    document.documentElement.style.filter = '';
+                    vp.setAttribute('content', 'width=device-width, initial-scale=1.0, minimum-scale=0.5, maximum-scale=5.0, user-scalable=yes');
+                }
+                var darkSt = document.getElementById('smart-via-dark');
+                if ($isWebNightMode) {
+                    if (!darkSt) {
+                        darkSt = document.createElement('style');
+                        darkSt.id = 'smart-via-dark';
+                        darkSt.innerHTML = 'html, body { background-color: #121212 !important; color: #e4e4e7 !important; } div, section, article, header, footer, nav, main, aside, ul, li, p, span, a { background-color: transparent !important; color: #e4e4e7 !important; border-color: #27272a !important; } input, textarea { background-color: #1e1e22 !important; color: #ffffff !important; } img, video, canvas, svg { filter: none !important; opacity: 1 !important; }';
+                        document.head && document.head.appendChild(darkSt);
+                    }
+                } else if (darkSt) {
+                    darkSt.remove();
+                }
+                if ($isAdBlockEnabled) {
+                    var adSt = document.getElementById('smart-adblock-css') || document.createElement('style');
+                    adSt.id = 'smart-adblock-css';
+                    adSt.innerHTML = '[id*="google_ads"], [class*="adsbygoogle"], [id*="ad-banner"], .ad-container, .sponsored-ad { display: none !important; }';
+                    document.head && document.head.appendChild(adSt);
                 }
                 window.__smartCopiedText = '$safeCopied';
                 if (!window.__smartFocusHooked) {
@@ -107,9 +137,19 @@ object SmartProFeatures {
                         var el = e.target;
                         if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) {
                             window.__smartLastInput = el;
+                            if (el.isContentEditable || el.tagName === 'TEXTAREA') {
+                                el.style.fontSize = '16px';
+                                setTimeout(function() { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 220);
+                            }
                             if (window.SmartBridge && window.__smartCopiedText) {
                                 window.SmartBridge.onInputFocused(window.__smartCopiedText);
                             }
+                        }
+                    }, true);
+                    document.addEventListener('focusout', function(e) {
+                        var el = e.target;
+                        if (el && (el.isContentEditable || el.tagName === 'TEXTAREA')) {
+                            el.style.fontSize = '';
                         }
                     }, true);
                 }
@@ -117,7 +157,6 @@ object SmartProFeatures {
         """.trimIndent()
         webView.evaluateJavascript(js, null)
     }
-
     fun pasteIntoFocusedWebInput(webView: WebView?, text: String) {
         if (webView == null || text.isEmpty()) return
         val safe = text.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n")
@@ -130,7 +169,6 @@ object SmartProFeatures {
                                        Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
                     if (nativeSetter) nativeSetter.call(el, '$safe'); else el.value = '$safe';
                     el.dispatchEvent(new Event('input', { bubbles: true }));
-                    el.dispatchEvent(new Event('change', { bubbles: true }));
                 } else if (el.isContentEditable) {
                     el.innerText = '$safe';
                     el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -140,180 +178,398 @@ object SmartProFeatures {
         webView.evaluateJavascript(js, null)
     }
 
-    fun showSoulBrowserBottomMenu(
+    fun showViaMinimalMenu(
         activity: MainActivity,
         isBn: Boolean,
         activeWebView: WebView?,
         onNewTab: (Boolean) -> Unit,
+        onShowBookmarks: () -> Unit,
+        onAddBookmark: () -> Unit,
         onShowHistory: () -> Unit,
+        onShowDownloads: () -> Unit,
         onPickWallpaper: () -> Unit,
-        onThemeChanged: () -> Unit,
-        onSwitchToNote: () -> Unit,
+        onThemeOrLangChanged: () -> Unit,
+        onSwitchMode: (Int) -> Unit,
         onReload: () -> Unit,
         onExitApp: () -> Unit
     ) {
         val dialog = BottomSheetDialog(activity)
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0F172A"))
-            setPadding(32, 28, 32, 28)
+            setBackgroundColor(Color.parseColor("#18191D"))
+            setPadding(28, 26, 28, 22)
         }
 
-        // টপ অ্যাকশন স্ট্রিপ (Reload, DoH Unblock, Wallpaper)
-        val topStrip = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, 20)
+        val pageIndicator = TextView(activity).apply {
+            text = "•  ◦"
+            setTextColor(Color.parseColor("#94A3B8"))
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setPadding(0, 12, 0, 8)
         }
 
-        fun makeTopChip(label: String, active: Boolean, onClick: () -> Unit): TextView {
-            return TextView(activity).apply {
-                text = label
-                setTextColor(if (active) Color.BLACK else Color.WHITE)
-                textSize = 11.5f
-                gravity = Gravity.CENTER
-                background = ContextCompat.getDrawable(activity, R.drawable.bg_glass_pill)?.mutate()?.apply {
-                    if (active) setTint(Color.parseColor("#38BDF8"))
-                }
-                setPadding(24, 14, 24, 14)
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = 10
-                }
-                setOnClickListener {
-                    dialog.dismiss()
-                    onClick()
-                }
-            }
-        }
+        val gridContainer = FrameLayout(activity)
+        var currentMenuPage = 0
 
-        topStrip.addView(makeTopChip(if (isBn) "⚡ DoH: ${if (isDohEnabled) "ON" else "OFF"}" else "⚡ DoH: ${if (isDohEnabled) "ON" else "OFF"}", isDohEnabled) {
-            isDohEnabled = !isDohEnabled
-            onReload()
-            Toast.makeText(activity, if (isDohEnabled) "1DM DoH Unblock ON" else "DoH OFF", Toast.LENGTH_SHORT).show()
-        })
+        fun renderMenuPage(page: Int) {
+            currentMenuPage = page
+            pageIndicator.text = if (page == 0) "•  ◦" else "◦  •"
+            gridContainer.removeAllViews()
 
-        topStrip.addView(makeTopChip(if (isBn) "🔍 ${searchEngines[currentSearchEngine].first}" else "🔍 ${searchEngines[currentSearchEngine].first}", false) {
-            currentSearchEngine = (currentSearchEngine + 1) % searchEngines.size
-            onThemeChanged()
-            Toast.makeText(activity, "Search: ${searchEngines[currentSearchEngine].first}", Toast.LENGTH_SHORT).show()
-        })
-
-        topStrip.addView(makeTopChip(if (isBn) "🖼 ওয়ালপেপার" else "🖼 Wallpaper", false) {
-            onPickWallpaper()
-        })
-        root.addView(topStrip)
-
-        // Soul Browser-এর মতো গ্রিড আইকন মেনু
-        val gridItems = listOf(
-            Pair(if (isBn) "➕ নতুন ট্যাব" else "➕ New Tab") { onNewTab(false) },
-            Pair(if (isBn) "📜 হিস্ট্রি" else "📜 History") { onShowHistory() },
-            Pair(if (isBn) "🛡 AdBlock: ${if (isAdBlockEnabled) "ON" else "OFF"}" else "🛡 AdBlock: ${if (isAdBlockEnabled) "ON" else "OFF"}") {
-                isAdBlockEnabled = !isAdBlockEnabled
-                onReload()
-            },
-            Pair(if (isBn) "💻 ডেস্কটপ সাইট" else "💻 Desktop Site") {
-                isDesktopMode = !isDesktopMode
-                activeWebView?.settings?.userAgentString = if (isDesktopMode)
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-                else null
-                onReload()
-            },
-            Pair(if (isBn) "🔎 পেজে খুঁজুন" else "🔎 Find in Page") {
-                val input = EditText(activity).apply { hint = if (isBn) "শব্দ লিখুন..." else "Find text..." }
-                AlertDialog.Builder(activity)
-                    .setTitle(if (isBn) "পেজে খুঁজুন" else "Find in Page")
-                    .setView(input)
-                    .setPositiveButton("Find") { _, _ ->
-                        val q = input.text.toString()
-                        if (q.isNotEmpty()) activeWebView?.findAllAsync(q)
+            val items = if (page == 0) {
+                listOf(
+                    Triple(if (isBn) "নাইট মোড" else "Night mode", isWebNightMode, "☾") {
+                        isWebNightMode = !isWebNightMode
+                        injectSmartWebScripts(activeWebView, false, isDesktopMode, "")
+                    },
+                    Triple(if (isBn) "বুকমার্ক" else "Bookmarks", false, "☆") { onShowBookmarks() },
+                    Triple(if (isBn) "হিস্ট্রি" else "History", false, "◷") { onShowHistory() },
+                    Triple(if (isBn) "ডাউনলোড" else "Downloads", false, "↓") { onShowDownloads() },
+                    Triple(if (isBn) "প্রাইভেট" else "Incognito", isIncognitoMode, "◈") {
+                        isIncognitoMode = !isIncognitoMode
+                        onNewTab(isIncognitoMode)
+                    },
+                    Triple(if (isBn) "শেয়ার" else "Share", false, "↗") {
+                        val u = activeWebView?.url ?: return@Triple
+                        val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, u) }
+                        activity.startActivity(Intent.createChooser(i, "Share"))
+                    },
+                    Triple(if (isBn) "বুকমার্ক যোগ" else "Add mark", false, "✦") { onAddBookmark() },
+                    Triple(if (isBn) "ডেস্কটপ" else "Desktop", isDesktopMode, "▭") {
+                        isDesktopMode = !isDesktopMode
+                        activeWebView?.settings?.userAgentString = if (isDesktopMode)
+                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+                        else null
+                        onReload()
+                    },
+                    Triple(if (isBn) "টুলস" else "Tools", false, "⊞") {
+                        showViaToolsDialog(activity, isBn, activeWebView, onReload)
+                    },
+                    Triple(if (isBn) "সেটিংস" else "Settings", false, "⚙") {
+                        showViaFullSettings(activity, isBn, onPickWallpaper, onThemeOrLangChanged)
                     }
-                    .show()
-            },
-            Pair(if (isBn) "🖼 ছবি ব্লক: ${if (isBlockImages) "ON" else "OFF"}" else "🖼 No Image: ${if (isBlockImages) "ON" else "OFF"}") {
-                isBlockImages = !isBlockImages
-                activeWebView?.settings?.loadsImagesAutomatically = !isBlockImages
-                onReload()
-            },
-            Pair(if (isBn) "📤 লিংক শেয়ার" else "📤 Share URL") {
-                val u = activeWebView?.url ?: return@Pair
-                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, u)
-                }
-                activity.startActivity(Intent.createChooser(sendIntent, "Share URL"))
-            },
-            Pair(if (isBn) "🎨 প্রিমিয়াম থিম" else "🎨 Themes") {
-                currentThemeIndex = (currentThemeIndex + 1) % themes.size
-                onThemeChanged()
-                Toast.makeText(activity, themes[currentThemeIndex].first, Toast.LENGTH_SHORT).show()
-            },
-            Pair(if (isBn) "📝 Smart Note" else "📝 Smart Note") { onSwitchToNote() }
-        )
-
-        val grid = GridLayout(activity).apply {
-            columnCount = 3
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-
-        gridItems.forEach { (label, action) ->
-            val cell = TextView(activity).apply {
-                text = label
-                setTextColor(Color.parseColor("#F8FAFC"))
-                textSize = 11.5f
-                gravity = Gravity.CENTER
-                background = ContextCompat.getDrawable(activity, R.drawable.bg_glass_card)
-                setPadding(12, 24, 12, 24)
-                layoutParams = GridLayout.LayoutParams().apply {
-                    width = 0
-                    height = ViewGroup.LayoutParams.WRAP_CONTENT
-                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                    setMargins(8, 8, 8, 8)
-                }
-                setOnClickListener {
-                    dialog.dismiss()
-                    action()
-                }
+                )
+            } else {
+                listOf(
+                    Triple("WebApps", false, "❖") { onSwitchMode(1) },
+                    Triple("Smart Note", false, "✎") { onSwitchMode(2) },
+                    Triple(if (isBn) "পেজে খুঁজুন" else "Find page", false, "⌕") {
+                        val inp = EditText(activity).apply { hint = if (isBn) "শব্দ লিখুন..." else "Find in page..." }
+                        AlertDialog.Builder(activity).setView(inp).setPositiveButton("Find") { _, _ ->
+                            val q = inp.text.toString()
+                            if (q.isNotEmpty()) activeWebView?.findAllAsync(q)
+                        }.show()
+                    },
+                    Triple(if (isBn) "ছবি ব্লক" else "No image", isBlockImages, "▨") {
+                        isBlockImages = !isBlockImages
+                        activeWebView?.settings?.loadsImagesAutomatically = !isBlockImages
+                        onReload()
+                    },
+                    Triple(if (isBn) "নতুন ট্যাব" else "New tab", false, "+") { onNewTab(false) }
+                )
             }
-            grid.addView(cell)
-        }
-        root.addView(grid)
 
-        // একদম নিচের সারি: Private Tab, Day/Night Mode, এবং ডানপাশে Power / Exit বাটন
-        val bottomRow = LinearLayout(activity).apply {
+            val grid = GridLayout(activity).apply {
+                columnCount = 5
+                layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+
+            items.forEach { (label, active, iconGlyph, action) ->
+                val cell = LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(4, 18, 4, 18)
+                    layoutParams = GridLayout.LayoutParams().apply {
+                        width = 0
+                        height = ViewGroup.LayoutParams.WRAP_CONTENT
+                        columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                    }
+                    setOnClickListener {
+                        dialog.dismiss()
+                        action()
+                    }
+                }
+                val color = if (active) Color.parseColor("#60A5FA") else Color.parseColor("#E2E8F0")
+                cell.addView(TextView(activity).apply {
+                    text = iconGlyph
+                    setTextColor(color)
+                    textSize = 21f
+                    gravity = Gravity.CENTER
+                })
+                cell.addView(TextView(activity).apply {
+                    text = label
+                    setTextColor(if (active) Color.parseColor("#60A5FA") else Color.parseColor("#CBD5E1"))
+                    textSize = 10.5f
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    setPadding(0, 6, 0, 0)
+                })
+                grid.addView(cell)
+            }
+            gridContainer.addView(grid)
+        }
+
+        renderMenuPage(0)
+        root.addView(gridContainer)
+        root.addView(pageIndicator)
+
+        // নিচের বার: বামে পেজ সুইচ, ডানে Power (⏻) এবং Close (⌄) বাটন
+        val footer = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 22, 0, 6)
+            setPadding(12, 6, 12, 4)
+        }
+        val switchPageBtn = TextView(activity).apply {
+            text = if (isBn) "আরও টুলস ⇄" else "More tools ⇄"
+            setTextColor(Color.parseColor("#94A3B8"))
+            textSize = 11.5f
+            setOnClickListener { renderMenuPage(if (currentMenuPage == 0) 1 else 0) }
+        }
+        footer.addView(switchPageBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        footer.addView(TextView(activity).apply {
+            text = "⏻"
+            setTextColor(Color.parseColor("#E2E8F0"))
+            textSize = 19f
+            setPadding(24, 8, 24, 8)
+            setOnClickListener { dialog.dismiss(); onExitApp() }
+        })
+        footer.addView(TextView(activity).apply {
+            text = "⌄"
+            setTextColor(Color.parseColor("#E2E8F0"))
+            textSize = 22f
+            setPadding(24, 4, 12, 8)
+            setOnClickListener { dialog.dismiss() }
+        })
+        root.addView(footer)
+
+        dialog.setContentView(root)
+        dialog.show()
+    }
+    fun showViaToolsDialog(activity: MainActivity, isBn: Boolean, activeWebView: WebView?, onReload: () -> Unit) {
+        val opts = arrayOf(
+            "${if (isBn) "Ad-Blocker (বিজ্ঞাপন ব্লক)" else "Ad-Blocker"}: ${if (isAdBlockEnabled) "ON" else "OFF"}",
+            "${if (isBn) "1DM Fast Unblock (DoH)" else "1DM Fast Unblock (DoH)"}: ${if (isDohEnabled) "ON" else "OFF"}",
+            if (isBn) "পেজের সোর্স কোড দেখুন" else "View Page Source"
+        )
+        AlertDialog.Builder(activity)
+            .setTitle(if (isBn) "ব্রাউজার টুলস" else "Browser Tools")
+            .setItems(opts) { _, w ->
+                when (w) {
+                    0 -> { isAdBlockEnabled = !isAdBlockEnabled; onReload() }
+                    1 -> { isDohEnabled = !isDohEnabled; onReload() }
+                    2 -> activeWebView?.evaluateJavascript("document.documentElement.outerHTML") { html ->
+                        AlertDialog.Builder(activity).setTitle("Source").setMessage(html?.take(2500) ?: "").setPositiveButton("OK", null).show()
+                    }
+                }
+            }.show()
+    }
+
+    fun showViaFullSettings(
+        activity: MainActivity,
+        isBn: Boolean,
+        onPickWallpaper: () -> Unit,
+        onThemeOrLangChanged: () -> Unit
+    ) {
+        val dialog = BottomSheetDialog(activity)
+        val root = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#18191D"))
+            setPadding(32, 28, 32, 32)
         }
 
-        bottomRow.addView(makeTopChip(if (isBn) "🕵️ প্রাইভেট" else "🕵️ Private", isIncognitoMode) {
-            isIncognitoMode = !isIncognitoMode
-            onNewTab(isIncognitoMode)
+        root.addView(TextView(activity).apply {
+            text = if (isBn) "Settings • সেটিংস" else "Settings"
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            setPadding(0, 0, 0, 18)
         })
 
-        bottomRow.addView(makeTopChip(if (isBn) "🌙 নাইট মোড" else "🌙 Night Mode", isWebNightMode) {
-            isWebNightMode = !isWebNightMode
-            injectWebAppAndSmartScripts(activeWebView, false, "")
+        fun addSettingRow(title: String, sub: String, onClick: () -> Unit) {
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                background = makeMinimalCard("#22242A", 12f)
+                setPadding(24, 18, 24, 18)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 12 }
+                setOnClickListener { dialog.dismiss(); onClick() }
+            }
+            row.addView(TextView(activity).apply { text = title; setTextColor(Color.WHITE); textSize = 14f })
+            row.addView(TextView(activity).apply { text = sub; setTextColor(Color.parseColor("#94A3B8")); textSize = 11.5f; setPadding(0, 4, 0, 0) })
+            root.addView(row)
+        }
+
+        addSettingRow(
+            if (isBn) "🌐 ভাষা পরিবর্তন (Language)" else "🌐 Language (বাংলা / English)",
+            if (isBn) "বর্তমান ভাষা: বাংলা (ট্যাপ করলে English হবে)" else "Current: English (Tap for বাংলা)"
+        ) {
+            activity.toggleGlobalLanguageFromSettings()
+            onThemeOrLangChanged()
+        }
+
+        addSettingRow(
+            if (isBn) "🔍 সার্চ ইঞ্জিন (Search Engine)" else "🔍 Search Engine",
+            "${if (isBn) "বর্তমান:" else "Current:"} ${searchEngines[currentSearchEngine].first}"
+        ) {
+            currentSearchEngine = (currentSearchEngine + 1) % searchEngines.size
+            onThemeOrLangChanged()
+        }
+
+        addSettingRow(
+            if (isBn) "🎨 থিম পরিবর্তন (Themes)" else "🎨 App Theme",
+            "${if (isBn) "বর্তমান থিম:" else "Active Theme:"} ${themes[currentThemeIndex].first}"
+        ) {
+            currentThemeIndex = (currentThemeIndex + 1) % themes.size
+            onThemeOrLangChanged()
+        }
+
+        addSettingRow(
+            if (isBn) "🖼 হোম ওয়ালপেপার" else "🖼 Home Wallpaper",
+            if (isBn) "গ্যালারি থেকে ছবি সেট করুন বা রিসেট করুন" else "Set custom wallpaper from gallery"
+        ) {
+            onPickWallpaper()
+        }
+
+        addSettingRow(
+            if (isBn) "🛡 প্রাইভেসি ও প্রোটেকশন" else "🛡 Privacy & Protection",
+            "Do Not Track: ${if (isDoNotTrack) "ON" else "OFF"} • WebRTC Block: ${if (isDisableWebRtc) "ON" else "OFF"}"
+        ) {
+            isDoNotTrack = !isDoNotTrack
+            isDisableWebRtc = !isDisableWebRtc
+            Toast.makeText(activity, "Privacy Toggled", Toast.LENGTH_SHORT).show()
+        }
+
+        addSettingRow(
+            if (isBn) "📱 ডিফল্ট ব্রাউজার সেটআপ" else "📱 Set as Default Browser",
+            if (isBn) "ফোনের ডিফল্ট ব্রাউজার হিসেবে সেট করুন" else "Open system default browser settings"
+        ) {
+            try {
+                activity.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+            } catch (_: Exception) {}
+        }
+
+        dialog.setContentView(root)
+        dialog.show()
+    }
+    fun showSocialMediaManagerDialog(
+        activity: MainActivity,
+        isBn: Boolean,
+        onOpenSocialApp: (String, String, Boolean) -> Unit
+    ) {
+        val prefs = activity.getSharedPreferences("smartweb_pro_prefs", Context.MODE_PRIVATE)
+        val defaultJson = """[
+            {"name":"Facebook","url":"https://facebook.com","desktop":false},
+            {"name":"Messenger","url":"https://messenger.com","desktop":true},
+            {"name":"YouTube","url":"https://youtube.com","desktop":false},
+            {"name":"WhatsApp Web","url":"https://whatsapp.com","desktop":true},
+            {"name":"Telegram Web","url":"https://telegram.org","desktop":false},
+            {"name":"TikTok","url":"https://tiktok.com","desktop":false},
+            {"name":"Instagram","url":"https://instagram.com","desktop":false},
+            {"name":"X (Twitter)","url":"https://x.com","desktop":false}
+        ]"""
+        if (!prefs.contains("social_apps_v2")) {
+            prefs.edit().putString("social_apps_v2", defaultJson).apply()
+        }
+
+        val dialog = BottomSheetDialog(activity)
+        val root = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#18191D"))
+            setPadding(28, 24, 28, 28)
+        }
+
+        val topRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, 14)
+        }
+        topRow.addView(TextView(activity).apply {
+            text = if (isBn) "Social Media WebApps" else "Social Media WebApps"
+            setTextColor(Color.WHITE)
+            textSize = 16.5f
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
 
-        val exitBtn = TextView(activity).apply {
-            text = "⏻ Exit"
+        val listContainer = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+
+        fun renderSocialList() {
+            listContainer.removeAllViews()
+            val arr = org.json.JSONArray(prefs.getString("social_apps_v2", defaultJson))
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val name = obj.getString("name")
+                val url = obj.getString("url")
+                val isDesk = obj.optBoolean("desktop", false)
+
+                val row = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = makeMinimalCard("#22242A", 12f)
+                    setPadding(24, 18, 18, 18)
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 10 }
+                    setOnClickListener {
+                        dialog.dismiss()
+                        onOpenSocialApp(name, url, isDesk)
+                    }
+                }
+                row.addView(TextView(activity).apply {
+                    text = "$name  ${if (isDesk) "[Desktop]" else ""}"
+                    setTextColor(Color.WHITE)
+                    textSize = 14f
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                row.addView(TextView(activity).apply {
+                    text = "✕"
+                    setTextColor(Color.parseColor("#F87171"))
+                    textSize = 15f
+                    setPadding(18, 4, 10, 4)
+                    setOnClickListener {
+                        arr.remove(i)
+                        prefs.edit().putString("social_apps_v2", arr.toString()).apply()
+                        renderSocialList()
+                    }
+                })
+                listContainer.addView(row)
+            }
+        }
+
+        val addBtn = TextView(activity).apply {
+            text = if (isBn) "+ যোগ করুন" else "+ Add"
             setTextColor(Color.WHITE)
             textSize = 12f
-            gravity = Gravity.CENTER
             background = ContextCompat.getDrawable(activity, R.drawable.bg_glass_pill)?.mutate()?.apply {
-                setTint(Color.parseColor("#EF4444"))
+                setTint(Color.parseColor("#2563EB"))
             }
-            setPadding(28, 14, 28, 14)
+            setPadding(24, 10, 24, 10)
             setOnClickListener {
-                dialog.dismiss()
-                onExitApp()
+                val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 20, 40, 10) }
+                val etN = EditText(activity).apply { hint = "App Name (e.g. LinkedIn)" }
+                val etU = EditText(activity).apply { hint = "URL (https://...)" }
+                val cbD = CheckBox(activity).apply { text = "Open in Desktop Mode" }
+                box.addView(etN); box.addView(etU); box.addView(cbD)
+                AlertDialog.Builder(activity).setTitle("Add Social App").setView(box).setPositiveButton("Save") { _, _ ->
+                    val n = etN.text.toString().trim()
+                    var u = etU.text.toString().trim()
+                    if (n.isNotEmpty() && u.isNotEmpty()) {
+                        if (!u.startsWith("http")) u = "https://$u"
+                        val arr = org.json.JSONArray(prefs.getString("social_apps_v2", defaultJson))
+                        arr.put(org.json.JSONObject().put("name", n).put("url", u).put("desktop", cbD.isChecked))
+                        prefs.edit().putString("social_apps_v2", arr.toString()).apply()
+                        renderSocialList()
+                    }
+                }.show()
             }
         }
-        bottomRow.addView(exitBtn)
-        root.addView(bottomRow)
+        topRow.addView(addBtn)
+        root.addView(topRow)
+
+        val scroll = ScrollView(activity).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 650)
+            addView(listContainer)
+        }
+        renderSocialList()
+        root.addView(scroll)
 
         dialog.setContentView(root)
         dialog.show()
     }
 }
-

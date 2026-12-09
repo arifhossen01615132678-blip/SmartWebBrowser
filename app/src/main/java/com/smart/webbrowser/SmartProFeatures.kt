@@ -216,65 +216,69 @@ object SmartProFeatures {
             pageIndicator.text = if (page == 0) "•  ◦" else "◦  •"
             gridContainer.removeAllViews()
 
+            
+                        data class MenuAction(val label: String, val active: Boolean, val glyph: String, val onClick: () -> Unit)
+
             val items = if (page == 0) {
                 listOf(
-                    Triple(if (isBn) "নাইট মোড" else "Night mode", isWebNightMode, "☾") {
+                    MenuAction(if (isBn) "নাইট মোড" else "Night mode", isWebNightMode, "☾") {
                         isWebNightMode = !isWebNightMode
                         injectSmartWebScripts(activeWebView, false, isDesktopMode, "")
                     },
-                    Triple(if (isBn) "বুকমার্ক" else "Bookmarks", false, "☆") { onShowBookmarks() },
-                    Triple(if (isBn) "হিস্ট্রি" else "History", false, "◷") { onShowHistory() },
-                    Triple(if (isBn) "ডাউনলোড" else "Downloads", false, "↓") { onShowDownloads() },
-                    Triple(if (isBn) "প্রাইভেট" else "Incognito", isIncognitoMode, "◈") {
+                    MenuAction(if (isBn) "বুকমার্ক" else "Bookmarks", false, "☆") { onShowBookmarks() },
+                    MenuAction(if (isBn) "হিস্ট্রি" else "History", false, "◷") { onShowHistory() },
+                    MenuAction(if (isBn) "ডাউনলোড" else "Downloads", false, "↓") { onShowDownloads() },
+                    MenuAction(if (isBn) "প্রাইভেট" else "Incognito", isIncognitoMode, "◈") {
                         isIncognitoMode = !isIncognitoMode
                         onNewTab(isIncognitoMode)
                     },
-                    Triple(if (isBn) "শেয়ার" else "Share", false, "↗") {
-                        val u = activeWebView?.url ?: return@Triple
+                    MenuAction(if (isBn) "শেয়ার" else "Share", false, "↗") {
+                        val u = activeWebView?.url ?: return@MenuAction
                         val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, u) }
                         activity.startActivity(Intent.createChooser(i, "Share"))
                     },
-                    Triple(if (isBn) "বুকমার্ক যোগ" else "Add mark", false, "✦") { onAddBookmark() },
-                    Triple(if (isBn) "ডেস্কটপ" else "Desktop", isDesktopMode, "▭") {
+                    MenuAction(if (isBn) "বুকমার্ক যোগ" else "Add mark", false, "✦") { onAddBookmark() },
+                    MenuAction(if (isBn) "ডেস্কটপ" else "Desktop", isDesktopMode, "▭") {
                         isDesktopMode = !isDesktopMode
                         activeWebView?.settings?.userAgentString = if (isDesktopMode)
                             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
                         else null
                         onReload()
                     },
-                    Triple(if (isBn) "টুলস" else "Tools", false, "⊞") {
+                    MenuAction(if (isBn) "টুলস" else "Tools", false, "⊞") {
                         showViaToolsDialog(activity, isBn, activeWebView, onReload)
                     },
-                    Triple(if (isBn) "সেটিংস" else "Settings", false, "⚙") {
+                    MenuAction(if (isBn) "সেটিংস" else "Settings", false, "⚙") {
                         showViaFullSettings(activity, isBn, onPickWallpaper, onThemeOrLangChanged)
                     }
                 )
             } else {
                 listOf(
-                    Triple("WebApps", false, "❖") { onSwitchMode(1) },
-                    Triple("Smart Note", false, "✎") { onSwitchMode(2) },
-                    Triple(if (isBn) "পেজে খুঁজুন" else "Find page", false, "⌕") {
+                    MenuAction("WebApps", false, "❖") { onSwitchMode(1) },
+                    MenuAction("Smart Note", false, "✎") { onSwitchMode(2) },
+                    MenuAction(if (isBn) "পেজে খুঁজুন" else "Find page", false, "⌕") {
                         val inp = EditText(activity).apply { hint = if (isBn) "শব্দ লিখুন..." else "Find in page..." }
                         AlertDialog.Builder(activity).setView(inp).setPositiveButton("Find") { _, _ ->
                             val q = inp.text.toString()
                             if (q.isNotEmpty()) activeWebView?.findAllAsync(q)
                         }.show()
                     },
-                    Triple(if (isBn) "ছবি ব্লক" else "No image", isBlockImages, "▨") {
+                    MenuAction(if (isBn) "ছবি ব্লক" else "No image", isBlockImages, "▨") {
                         isBlockImages = !isBlockImages
                         activeWebView?.settings?.loadsImagesAutomatically = !isBlockImages
                         onReload()
                     },
-                    Triple(if (isBn) "নতুন ট্যাব" else "New tab", false, "+") { onNewTab(false) }
+                    MenuAction(if (isBn) "নতুন ট্যাব" else "New tab", false, "+") { onNewTab(false) }
                 )
             }
+
 
             val grid = GridLayout(activity).apply {
                 columnCount = 5
                 layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
 
-            items.forEach { (label, active, iconGlyph, action) ->
+            items.forEach { item ->
                 val cell = LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
@@ -286,19 +290,19 @@ object SmartProFeatures {
                     }
                     setOnClickListener {
                         dialog.dismiss()
-                        action()
+                        item.onClick()
                     }
                 }
-                val color = if (active) Color.parseColor("#60A5FA") else Color.parseColor("#E2E8F0")
+                val color = if (item.active) Color.parseColor("#60A5FA") else Color.parseColor("#E2E8F0")
                 cell.addView(TextView(activity).apply {
-                    text = iconGlyph
+                    text = item.glyph
                     setTextColor(color)
                     textSize = 21f
                     gravity = Gravity.CENTER
                 })
                 cell.addView(TextView(activity).apply {
-                    text = label
-                    setTextColor(if (active) Color.parseColor("#60A5FA") else Color.parseColor("#CBD5E1"))
+                    text = item.label
+                    setTextColor(if (item.active) Color.parseColor("#60A5FA") else Color.parseColor("#CBD5E1"))
                     textSize = 10.5f
                     gravity = Gravity.CENTER
                     maxLines = 1
@@ -306,6 +310,7 @@ object SmartProFeatures {
                 })
                 grid.addView(cell)
             }
+
             gridContainer.addView(grid)
         }
 

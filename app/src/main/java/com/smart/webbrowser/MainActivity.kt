@@ -354,7 +354,8 @@ class MainActivity : AppCompatActivity() {
                 navBtnCenterAction.text = if (isBn) "মিনি নোট" else "Mini Note"
                 val activeApp = activeWebApps.getOrNull(currentWebAppIndex)
                 navBtnWebDesktopToggle.visibility = if (activeApp != null) View.VISIBLE else View.GONE
-                navBtnWebDesktopToggle.text = if (activeApp?.isDesktop == true) "Desktop" else "Mobile"
+                                navBtnWebDesktopToggle.text = if (activeApp?.isDesktop == true) "Desktop" else "Mobile"
+
                 navBtn4Switch.visibility = View.VISIBLE
                                 navBtn5Tabs.visibility = View.VISIBLE
                 navBtn5Tabs.text = "[ ${activeWebApps.size} ]"
@@ -456,19 +457,22 @@ class MainActivity : AppCompatActivity() {
                 userAgentString = if (app.isDesktop)
                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
                 else null
-                useWideViewPort = if (isMessenger) false else app.isDesktop
-                loadWithOverviewMode = if (isMessenger) false else app.isDesktop
-                mediaPlaybackRequiresUserGesture = false
-                setSupportZoom(true)
-                builtInZoomControls = true
-                displayZoomControls = false
-            }
+                            useWideViewPort = app.isDesktop
+            loadWithOverviewMode = app.isDesktop
+            mediaPlaybackRequiresUserGesture = false
+            setSupportZoom(true)
+            builtInZoomControls = true
+            displayZoomControls = false
+        }
 
-            val targetUrl = when {
-                app.isDesktop && curUrl.contains("whatsapp.com") && !curUrl.contains("https://whatsapp.com") -> "https://whatsapp.com"
-                app.isDesktop && curUrl.contains("telegram.org") && !curUrl.contains("web.telegram.org") -> "https://telegram.org"
-                else -> curUrl
-            }
+        val targetUrl = when {
+            curUrl.contains("whatsapp.com") -> "https://whatsapp.com"
+            curUrl.contains("telegram.org") -> "https://telegram.org"
+            curUrl.contains("facebook.com") -> if (app.isDesktop) "https://facebook.com" else "https://facebook.com"
+            curUrl.contains("messenger.com") -> "https://messenger.com"
+            else -> curUrl
+        }
+
             app.webView.loadUrl(targetUrl)
             updateBottomBarForMode()
         }

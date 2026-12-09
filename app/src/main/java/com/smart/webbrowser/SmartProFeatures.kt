@@ -613,7 +613,7 @@ object SmartProFeatures {
                     }
                 }.show()
             }
-        }
+        
         topRow.addView(addBtn)
         root.addView(topRow)
         root.addView(TextView(activity).apply {

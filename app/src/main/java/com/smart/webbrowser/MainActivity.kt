@@ -1,9 +1,11 @@
 package com.smart.webbrowser
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.*
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.icu.util.IslamicCalendar
@@ -19,29 +21,27 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
-import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
 
-    private val fbUrl = "https://smart-note-e5e60-default-rtdb.asia-southeast1.firebasedatabase.app"
     private val prefs by lazy { getSharedPreferences("smartweb_pro_prefs", Context.MODE_PRIVATE) }
 
-    private var currentMode = 0 // 0=Browser, 1=WebApps, 2=Smart Note
+    private var currentMode = 0
     private var isBn = true
     private var lastSmartCopiedText = ""
+    private var lastBackPressTime = 0L
+    private var barsHidden = false
     private val clockHandler = Handler(Looper.getMainLooper())
+
+    private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
 
     data class BrowserTab(val webView: WebView, val incognito: Boolean, var isHomeVisible: Boolean = true)
     private val browserTabs = mutableListOf<BrowserTab>()
@@ -51,22 +51,17 @@ class MainActivity : AppCompatActivity() {
     private val activeWebApps = mutableListOf<WebAppItem>()
     private var currentWebAppIndex = -1
 
-    private var notesArray = JSONArray()
-    private var activeFolderId: String? = null
-    private var showHiddenFolders = false
-    private var noteFilter = "all"
-    private var lastCopiedItemIndex = -1
-    private var activeMiniNoteFolderId: String? = null
-
     private lateinit var bgWallpaper: ImageView
     private lateinit var themeTintOverlay: View
     private lateinit var browserTopBar: LinearLayout
     private lateinit var tvEngineBadge: TextView
     private lateinit var etBrowserUrl: EditText
+    private lateinit var btnBrowserReload: TextView
     private lateinit var pageProgressBar: ProgressBar
     private lateinit var browserSection: FrameLayout
     private lateinit var browserWebContainer: FrameLayout
-    private lateinit var browserHomeView: LinearLayout
+    private lateinit var browserHomeView: FrameLayout
+    private lateinit var draggableHomeWidget: LinearLayout
     private lateinit var tvBrowserClock: TextView
     private lateinit var tvBrowserDateAll: TextView
     private lateinit var tvHomeEngineBadge: TextView
@@ -76,18 +71,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webAppTabStrip: LinearLayout
     private lateinit var webAppWebContainer: FrameLayout
     private lateinit var webAppCreatorView: ScrollView
-    private lateinit var savedWebAppsList: LinearLayout
+    private lateinit var savedWebAppsGrid: GridLayout
     private lateinit var chipSmartPaste: TextView
 
     private lateinit var smartNoteSection: FrameLayout
-    private lateinit var noteAuthBox: LinearLayout
-    private lateinit var noteWorkspace: LinearLayout
-    private lateinit var noteFoldersView: LinearLayout
-    private lateinit var noteItemsView: LinearLayout
-    private lateinit var foldersListContainer: LinearLayout
-    private lateinit var noteItemsContainer: LinearLayout
-    private lateinit var tvNoteHeaderTitle: TextView
-    private lateinit var tvNoteStats: TextView
+    private lateinit var smartNoteWebView: WebView
 
     private lateinit var fixedBottomNavBar: LinearLayout
     private lateinit var navBtn1: ImageView
@@ -98,13 +86,21 @@ class MainActivity : AppCompatActivity() {
     private lateinit var navBtn4Switch: ImageView
     private lateinit var navBtn5Tabs: TextView
     private lateinit var navBtn6Menu: ImageView
-
     private val pickWallpaperLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) saveImageLocally(uri, "pro_wall.jpg")?.let { applyThemeAndWallpaper() }
     }
 
-    private val pickOcrPhotoLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) processPhotoWithOcr(uri)
+    private val webFileChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val uris = if (res.resultCode == Activity.RESULT_OK && res.data != null) {
+            val d = res.data!!
+            if (d.clipData != null) {
+                Array(d.clipData!!.itemCount) { i -> d.clipData!!.getItemAt(i).uri }
+            } else if (d.data != null) {
+                arrayOf(d.data!!)
+            } else null
+        } else null
+        fileUploadCallback?.onReceiveValue(uris)
+        fileUploadCallback = null
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,13 +111,13 @@ class MainActivity : AppCompatActivity() {
         SmartProFeatures.currentSearchEngine = prefs.getInt("search_idx", 0)
 
         bindViews()
-        loadLocalNotes()
         applyThemeAndWallpaper()
         applyGlobalLanguage()
         startLiveClockAndDates()
+        setupDraggableHomeWidget()
         setupBrowserControls()
         setupWebAppControls()
-        setupSmartNoteControls()
+        setupHtmlSmartNote()
         setupBottomNavigation()
         setupBackHandler()
 
@@ -133,16 +129,19 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         handleIncomingIntent(intent)
     }
+
     private fun bindViews() {
         bgWallpaper = findViewById(R.id.bgWallpaper)
         themeTintOverlay = findViewById(R.id.themeTintOverlay)
         browserTopBar = findViewById(R.id.browserTopBar)
         tvEngineBadge = findViewById(R.id.tvEngineBadge)
         etBrowserUrl = findViewById(R.id.etBrowserUrl)
+        btnBrowserReload = findViewById(R.id.btnBrowserReload)
         pageProgressBar = findViewById(R.id.pageProgressBar)
         browserSection = findViewById(R.id.browserSection)
         browserWebContainer = findViewById(R.id.browserWebContainer)
         browserHomeView = findViewById(R.id.browserHomeView)
+        draggableHomeWidget = findViewById(R.id.draggableHomeWidget)
         tvBrowserClock = findViewById(R.id.tvBrowserClock)
         tvBrowserDateAll = findViewById(R.id.tvBrowserDateAll)
         tvHomeEngineBadge = findViewById(R.id.tvHomeEngineBadge)
@@ -152,18 +151,11 @@ class MainActivity : AppCompatActivity() {
         webAppTabStrip = findViewById(R.id.webAppTabStrip)
         webAppWebContainer = findViewById(R.id.webAppWebContainer)
         webAppCreatorView = findViewById(R.id.webAppCreatorView)
-        savedWebAppsList = findViewById(R.id.savedWebAppsList)
+        savedWebAppsGrid = findViewById(R.id.savedWebAppsGrid)
         chipSmartPaste = findViewById(R.id.chipSmartPaste)
 
         smartNoteSection = findViewById(R.id.smartNoteSection)
-        noteAuthBox = findViewById(R.id.noteAuthBox)
-        noteWorkspace = findViewById(R.id.noteWorkspace)
-        noteFoldersView = findViewById(R.id.noteFoldersView)
-        noteItemsView = findViewById(R.id.noteItemsView)
-        foldersListContainer = findViewById(R.id.foldersListContainer)
-        noteItemsContainer = findViewById(R.id.noteItemsContainer)
-        tvNoteHeaderTitle = findViewById(R.id.tvNoteHeaderTitle)
-        tvNoteStats = findViewById(R.id.tvNoteStats)
+        smartNoteWebView = findViewById(R.id.smartNoteWebView)
 
         fixedBottomNavBar = findViewById(R.id.fixedBottomNavBar)
         navBtn1 = findViewById(R.id.navBtn1)
@@ -174,6 +166,35 @@ class MainActivity : AppCompatActivity() {
         navBtn4Switch = findViewById(R.id.navBtn4Switch)
         navBtn5Tabs = findViewById(R.id.navBtn5Tabs)
         navBtn6Menu = findViewById(R.id.navBtn6Menu)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupDraggableHomeWidget() {
+        val savedY = prefs.getFloat("home_widget_ty", 0f)
+        draggableHomeWidget.translationY = savedY
+        var dY = 0f
+        var startY = 0f
+        draggableHomeWidget.setOnTouchListener { v, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    startY = event.rawY
+                    dY = v.translationY - event.rawY
+                    false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (kotlin.math.abs(event.rawY - startY) > 12f) {
+                        val newY = (event.rawY + dY).coerceIn(-520f, 520f)
+                        v.translationY = newY
+                        true
+                    } else false
+                }
+                MotionEvent.ACTION_UP -> {
+                    prefs.edit().putFloat("home_widget_ty", v.translationY).apply()
+                    false
+                }
+                else -> false
+            }
+        }
     }
 
     private fun startLiveClockAndDates() {
@@ -214,6 +235,17 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) { "" }
     }
 
+    fun loadHighResFavicon(siteUrl: String, imageView: ImageView) {
+        val host = Uri.parse(siteUrl).host ?: return
+        val iconUrl = "https://" + "https://google.com"
+        thread {
+            try {
+                val bmp = BitmapFactory.decodeStream(URL(iconUrl).openStream())
+                if (bmp != null) imageView.post { imageView.setImageBitmap(bmp) }
+            } catch (_: Exception) {}
+        }
+    }
+
     fun toggleGlobalLanguageFromSettings() {
         isBn = !isBn
         applyGlobalLanguage()
@@ -248,23 +280,18 @@ class MainActivity : AppCompatActivity() {
         findViewById<EditText>(R.id.etWebAppName).hint = if (isBn) "অ্যাপের নাম (যেমন: ChatGPT)" else "App Name (e.g. ChatGPT)"
         findViewById<EditText>(R.id.etWebAppUrl).hint = if (isBn) "ওয়েবসাইট লিংক পেস্ট করুন..." else "Paste website URL..."
         findViewById<Button>(R.id.btnLaunchWebApp).text = if (isBn) "Standalone WebApp খুলুন" else "Open as Standalone App"
-        findViewById<EditText>(R.id.etNewFolderName).hint = if (isBn) "নতুন ফোল্ডারের নাম..." else "New folder name..."
-        findViewById<Button>(R.id.btnCreateFolder).text = if (isBn) "+ তৈরি" else "+ Create"
-        findViewById<EditText>(R.id.etNoteGlobalSearch).hint = if (isBn) "সব ফোল্ডারে খুঁজুন..." else "Search all folders..."
-        findViewById<EditText>(R.id.etQuickNoteLine).hint = if (isBn) "নতুন লাইন লিখুন বা পেস্ট করুন..." else "Write or paste new lines..."
         updateBottomBarForMode()
-        if (currentMode == 2) {
-            if (activeFolderId == null) renderFolders() else renderFolderItems()
-        }
-    }    private fun switchMode(mode: Int) {
+    }
+    private fun switchMode(mode: Int) {
         currentMode = mode
+        barsHidden = false
+        browserTopBar.translationY = 0f
+        fixedBottomNavBar.translationY = 0f
         browserTopBar.visibility = if (mode == 0 && browserTabs.getOrNull(activeBrowserTab)?.isHomeVisible == false) View.VISIBLE else View.GONE
         browserSection.visibility = if (mode == 0) View.VISIBLE else View.GONE
         webAppSection.visibility = if (mode == 1) View.VISIBLE else View.GONE
         smartNoteSection.visibility = if (mode == 2) View.VISIBLE else View.GONE
         fixedBottomNavBar.visibility = View.VISIBLE
-
-        if (mode == 2) checkCloudAndLockState()
         updateBottomBarForMode()
     }
 
@@ -287,9 +314,6 @@ class MainActivity : AppCompatActivity() {
                 navBtn2.visibility = View.GONE
                 navBtn3.visibility = View.VISIBLE
                 navBtnCenterAction.visibility = View.VISIBLE
-                navBtnCenterAction.background = ContextCompat.getDrawable(this, R.drawable.bg_glass_pill)?.mutate()?.apply {
-                    setTint(Color.parseColor("#38BDF8"))
-                }
                 navBtnCenterAction.text = if (isBn) "মিনি নোট" else "Mini Note"
                 val activeApp = activeWebApps.getOrNull(currentWebAppIndex)
                 navBtnWebDesktopToggle.visibility = if (activeApp != null) View.VISIBLE else View.GONE
@@ -302,15 +326,11 @@ class MainActivity : AppCompatActivity() {
                 navBtn1.visibility = View.VISIBLE
                 navBtn2.visibility = View.GONE
                 navBtn3.visibility = View.VISIBLE
-                navBtnCenterAction.visibility = if (activeFolderId != null) View.VISIBLE else View.GONE
-                navBtnCenterAction.background = ContextCompat.getDrawable(this, R.drawable.bg_glass_pill)?.mutate()?.apply {
-                    setTint(Color.parseColor("#FF9800"))
-                }
-                updateCopyNextLabel()
+                navBtnCenterAction.visibility = View.GONE
                 navBtnWebDesktopToggle.visibility = View.GONE
-                navBtn4Switch.visibility = View.GONE
+                navBtn4Switch.visibility = View.VISIBLE
                 navBtn5Tabs.visibility = View.GONE
-                navBtn6Menu.visibility = View.VISIBLE
+                navBtn6Menu.visibility = View.GONE
             }
         }
     }
@@ -321,7 +341,40 @@ class MainActivity : AppCompatActivity() {
         navBtn2.alpha = if (canGoFwd) 1.0f else 0.35f
     }
 
+    private fun openViaBrowserMenu() {
+        SmartProFeatures.showViaMinimalMenu(
+            activity = this,
+            isBn = isBn,
+            activeWebView = browserTabs.getOrNull(activeBrowserTab)?.webView,
+            onNewTab = { incog -> createNewBrowserTab(null, incog) },
+            onShowBookmarks = { showBookmarksSheet() },
+            onAddBookmark = { addCurrentPageBookmark() },
+            onShowHistory = { showGroupedHistorySheet() },
+            onShowDownloads = { startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) },
+            onPickWallpaper = { pickWallpaperLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onThemeOrLangChanged = { applyThemeAndWallpaper() },
+            onSwitchMode = { m -> switchMode(m) },
+            onReload = { browserTabs.getOrNull(activeBrowserTab)?.webView?.reload() },
+            onExitApp = { finishAffinity() }
+        )
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
     private fun setupBottomNavigation() {
+        var navDownY = 0f
+        fixedBottomNavBar.setOnTouchListener { _, ev ->
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> { navDownY = ev.rawY; false }
+                MotionEvent.ACTION_UP -> {
+                    if (navDownY - ev.rawY > 55f && currentMode == 0) {
+                        openViaBrowserMenu()
+                        true
+                    } else false
+                }
+                else -> false
+            }
+        }
+
         navBtn1.setOnClickListener { handleSmartBack() }
         navBtn2.setOnClickListener {
             val tab = browserTabs.getOrNull(activeBrowserTab) ?: return@setOnClickListener
@@ -350,15 +403,11 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 1 -> selectWebAppTab(-1)
-                2 -> {
-                    activeFolderId = null
-                    showNoteFoldersView()
-                }
+                2 -> smartNoteWebView.evaluateJavascript("if(typeof closeFolder==='function')closeFolder();", null)
             }
         }
         navBtnCenterAction.setOnClickListener {
             if (currentMode == 1) openWebAppMiniNotePopup()
-            else if (currentMode == 2) copyNextUnmarkedLine(false)
         }
         navBtnWebDesktopToggle.setOnClickListener {
             val app = activeWebApps.getOrNull(currentWebAppIndex) ?: return@setOnClickListener
@@ -371,48 +420,27 @@ class MainActivity : AppCompatActivity() {
         }
         navBtn4Switch.setOnClickListener { showQuickModeSwitchSheet() }
         navBtn5Tabs.setOnClickListener { if (currentMode == 0) showPremiumTabsSheet() }
-        navBtn6Menu.setOnClickListener {
-            if (currentMode == 0) {
-                SmartProFeatures.showViaMinimalMenu(
-                    activity = this,
-                    isBn = isBn,
-                    activeWebView = browserTabs.getOrNull(activeBrowserTab)?.webView,
-                    onNewTab = { incog -> createNewBrowserTab(null, incog) },
-                    onShowBookmarks = { showBookmarksSheet() },
-                    onAddBookmark = { addCurrentPageBookmark() },
-                    onShowHistory = { showGroupedHistorySheet() },
-                    onShowDownloads = { startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) },
-                    onPickWallpaper = { pickWallpaperLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    onThemeOrLangChanged = { applyThemeAndWallpaper() },
-                    onSwitchMode = { m -> switchMode(m) },
-                    onReload = { browserTabs.getOrNull(activeBrowserTab)?.webView?.reload() },
-                    onExitApp = { finishAffinity() }
-                )
-            } else if (currentMode == 2) {
-                showSmartNoteBottomMenu()
-            }
-        }
+        navBtn6Menu.setOnClickListener { if (currentMode == 0) openViaBrowserMenu() }
     }
     private fun showQuickModeSwitchSheet() {
         val dialog = BottomSheetDialog(this)
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#18191D"))
+            setBackgroundColor(Color.parseColor("#141518"))
             setPadding(32, 28, 32, 32)
         }
-        val items = listOf(
+        listOf(
             Pair("Pro Browser", 0),
             Pair("Standalone WebApps", 1),
             Pair("Smart Note (Cloud)", 2)
-        )
-        items.forEach { (title, mode) ->
+        ).forEach { (title, mode) ->
             box.addView(TextView(this).apply {
                 text = title
                 setTextColor(Color.WHITE)
                 textSize = 14.5f
-                background = SmartProFeatures.makeMinimalCard("#22242A", 12f)
-                setPadding(32, 26, 32, 26)
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 14 }
+                background = SmartProFeatures.makeMinimalCard("#20232A", 12f)
+                setPadding(32, 24, 32, 24)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 12 }
                 setOnClickListener { dialog.dismiss(); switchMode(mode) }
             })
         }
@@ -437,8 +465,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.btnBrowserPasteGo).setOnClickListener(pasteAndSearch)
         findViewById<TextView>(R.id.btnHomePasteSearch).setOnClickListener(pasteAndSearch)
 
-        findViewById<TextView>(R.id.btnBrowserReload).setOnClickListener {
-            browserTabs.getOrNull(activeBrowserTab)?.webView?.reload()
+        btnBrowserReload.setOnClickListener {
+            val wv = browserTabs.getOrNull(activeBrowserTab)?.webView ?: return@setOnClickListener
+            if (btnBrowserReload.text == "✕") wv.stopLoading() else wv.reload()
         }
 
         etBrowserUrl.setOnEditorActionListener { _, actionId, _ ->
@@ -459,26 +488,25 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadInBrowser(input: String) {
         if (input.isEmpty()) return
-        val host = when (SmartProFeatures.currentSearchEngine) {
-            1 -> "https://duckduckgo.com"
-            2 -> "https://bing.com"
-            3 -> "https://brave.com"
-            else -> "https://google.com"
-        }
+        val domain = SmartProFeatures.searchEngines[SmartProFeatures.currentSearchEngine].third
+            .removePrefix("https://").removePrefix("http://").trimEnd('/')
+        val path = if (SmartProFeatures.currentSearchEngine == 1) "/?q=" else "/search?q="
         val url = when {
             input.startsWith("http://") || input.startsWith("https://") -> input
             input.contains(".") && !input.contains(" ") -> "https://$input"
-            else -> "https://$host?q=${Uri.encode(input)}"
+            else -> "https://$domain$path${Uri.encode(input)}"
         }
         val tab = browserTabs.getOrNull(activeBrowserTab) ?: return
         tab.isHomeVisible = false
+        barsHidden = false
+        browserTopBar.translationY = 0f
+        fixedBottomNavBar.translationY = 0f
         browserHomeView.visibility = View.GONE
         browserWebContainer.visibility = View.VISIBLE
         browserTopBar.visibility = View.VISIBLE
         fixedBottomNavBar.visibility = View.VISIBLE
         tab.webView.loadUrl(url)
     }
-
     inner class SmartWebBridge {
         @JavascriptInterface
         fun onInputFocused(copiedText: String) {
@@ -511,6 +539,8 @@ class MainActivity : AppCompatActivity() {
                 setSupportZoom(true)
                 builtInZoomControls = true
                 displayZoomControls = false
+                allowFileAccess = true
+                allowContentAccess = true
                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                 if (forceDesktop || (!isWebApp && SmartProFeatures.isDesktopMode)) {
                     userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
@@ -522,12 +552,14 @@ class MainActivity : AppCompatActivity() {
             setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
                 if (!isWebApp && currentMode == 0 && browserWebContainer.visibility == View.VISIBLE) {
                     val dy = scrollY - oldScrollY
-                    if (dy > 18 && scrollY > 120) {
-                        browserTopBar.visibility = View.GONE
-                        fixedBottomNavBar.visibility = View.GONE
-                    } else if (dy < -18 || scrollY <= 40) {
-                        browserTopBar.visibility = View.VISIBLE
-                        fixedBottomNavBar.visibility = View.VISIBLE
+                    if (dy > 25 && scrollY > 160 && !barsHidden) {
+                        barsHidden = true
+                        browserTopBar.animate().translationY(-220f).setDuration(180).start()
+                        fixedBottomNavBar.animate().translationY(160f).setDuration(180).start()
+                    } else if ((dy < -25 || scrollY <= 40) && barsHidden) {
+                        barsHidden = false
+                        browserTopBar.animate().translationY(0f).setDuration(180).start()
+                        fixedBottomNavBar.animate().translationY(0f).setDuration(180).start()
                     }
                 }
             }
@@ -551,6 +583,13 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    if (!isWebApp) {
+                        btnBrowserReload.text = "✕"
+                        btnBrowserReload.setTextColor(Color.parseColor("#F87171"))
+                    }
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val req = request?.url?.toString() ?: return false
                     if (req.startsWith("http://") || req.startsWith("https://")) view?.loadUrl(req)
@@ -567,6 +606,8 @@ class MainActivity : AppCompatActivity() {
                     val desk = forceDesktop || (!isWebApp && SmartProFeatures.isDesktopMode)
                     SmartProFeatures.injectSmartWebScripts(view, isWebApp, desk, lastSmartCopiedText)
                     if (!isWebApp && url != null && url != "about:blank") {
+                        btnBrowserReload.text = "↻"
+                        btnBrowserReload.setTextColor(Color.parseColor("#E2E8F0"))
                         etBrowserUrl.setText(url)
                         updateForwardArrowState()
                         if (!incognito) saveBrowserHistory(view?.title ?: url, url)
@@ -578,6 +619,30 @@ class MainActivity : AppCompatActivity() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                     pageProgressBar.visibility = if (newProgress < 100) View.VISIBLE else View.GONE
                     pageProgressBar.progress = newProgress
+                    if (newProgress >= 100 && !isWebApp) {
+                        btnBrowserReload.text = "↻"
+                        btnBrowserReload.setTextColor(Color.parseColor("#E2E8F0"))
+                    }
+                }
+
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    fileUploadCallback?.onReceiveValue(null)
+                    fileUploadCallback = filePathCallback
+                    return try {
+                        val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                        }
+                        webFileChooserLauncher.launch(intent)
+                        true
+                    } catch (_: Exception) {
+                        fileUploadCallback = null
+                        false
+                    }
                 }
             }
         }
@@ -591,7 +656,11 @@ class MainActivity : AppCompatActivity() {
                 else browserTabs.getOrNull(activeBrowserTab)?.webView
                 activeWv?.evaluateJavascript("(function(){return window.getSelection().toString();})()") { sel ->
                     val cleaned = sel?.trim('"')?.replace("\\n", "\n")?.trim() ?: ""
-                    if (cleaned.isNotEmpty()) saveHighlightToDefaultNote(cleaned)
+                    if (cleaned.isNotEmpty()) {
+                        val safe = cleaned.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n")
+                        smartNoteWebView.evaluateJavascript("if(typeof appendLinesToFolder==='function')appendLinesToFolder('$safe');", null)
+                        Toast.makeText(this, if (isBn) "Smart Note-এ সেভ হয়েছে!" else "Saved to Smart Note!", Toast.LENGTH_SHORT).show()
+                    }
                 }
                 mode.finish()
                 true
@@ -623,22 +692,22 @@ class MainActivity : AppCompatActivity() {
         val dialog = BottomSheetDialog(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#18191D"))
-            setPadding(28, 24, 28, 28)
+            setBackgroundColor(Color.parseColor("#141518"))
+            setPadding(28, 22, 28, 24)
         }
         val topHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(4, 0, 4, 16)
+            setPadding(4, 0, 4, 14)
         }
         topHeader.addView(TextView(this).apply {
-            text = if (isBn) "ট্যাব ম্যানেজার (${browserTabs.size})" else "Tabs (${browserTabs.size})"
-            setTextColor(Color.WHITE); textSize = 16f
+            text = if (isBn) "ট্যাব (${browserTabs.size})" else "Tabs (${browserTabs.size})"
+            setTextColor(Color.WHITE); textSize = 15.5f
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
         topHeader.addView(TextView(this).apply {
             text = "✕"
-            setTextColor(Color.parseColor("#94A3B8")); textSize = 18f; setPadding(16, 4, 8, 4)
+            setTextColor(Color.parseColor("#94A3B8")); textSize = 17f; setPadding(16, 4, 8, 4)
             setOnClickListener { dialog.dismiss() }
         })
         root.addView(topHeader)
@@ -648,9 +717,9 @@ class MainActivity : AppCompatActivity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = SmartProFeatures.makeMinimalCard(if (isSel) "#26334D" else "#22242A", 12f)
-                setPadding(24, 20, 18, 20)
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 12 }
+                background = SmartProFeatures.makeMinimalCard(if (isSel) "#243046" else "#1E2026", 11f)
+                setPadding(22, 16, 16, 16)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 10 }
                 setOnClickListener { dialog.dismiss(); switchBrowserTab(idx) }
             }
             val rawTitle = tab.webView.title?.takeIf { it.isNotBlank() && it != "about:blank" }
@@ -659,13 +728,12 @@ class MainActivity : AppCompatActivity() {
             row.addView(TextView(this).apply {
                 text = "$badge$rawTitle"
                 setTextColor(if (isSel) Color.parseColor("#60A5FA") else Color.WHITE)
-                textSize = 13.5f
-                maxLines = 1
+                textSize = 13f; maxLines = 1
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             })
             if (browserTabs.size > 1) {
                 row.addView(TextView(this).apply {
-                    text = "✕"; setTextColor(Color.parseColor("#F87171")); textSize = 15f; setPadding(18, 4, 8, 4)
+                    text = "✕"; setTextColor(Color.parseColor("#F87171")); textSize = 14f; setPadding(16, 4, 8, 4)
                     setOnClickListener {
                         dialog.dismiss()
                         tab.webView.destroy()
@@ -677,19 +745,19 @@ class MainActivity : AppCompatActivity() {
             root.addView(row)
         }
 
-        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 8, 0, 0) }
-        btnRow.addView(Button(this).apply {
-            text = if (isBn) "+ নতুন ট্যাব" else "+ New Tab"
-            setBackgroundColor(Color.parseColor("#2563EB")); setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 10 }
-            setOnClickListener { dialog.dismiss(); createNewBrowserTab(null, false) }
-        })
-        btnRow.addView(Button(this).apply {
-            text = if (isBn) "+ প্রাইভেট" else "+ Incognito"
-            setBackgroundColor(Color.parseColor("#334155")); setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            setOnClickListener { dialog.dismiss(); createNewBrowserTab(null, true) }
-        })
+        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 6, 0, 0) }
+        fun slimPill(label: String, bgHex: String, onClick: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = label; setTextColor(Color.WHITE); textSize = 12.5f; gravity = Gravity.CENTER
+                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_glass_pill)?.mutate()?.apply { setTint(Color.parseColor(bgHex)) }
+                setPadding(16, 18, 16, 18)
+                setOnClickListener { dialog.dismiss(); onClick() }
+            }
+        }
+        btnRow.addView(slimPill(if (isBn) "+ নতুন ট্যাব" else "+ New Tab", "#2563EB") { createNewBrowserTab(null, false) },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 10 })
+        btnRow.addView(slimPill(if (isBn) "+ প্রাইভেট" else "+ Incognito", "#2A2E37") { createNewBrowserTab(null, true) },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(btnRow)
         dialog.setContentView(root)
         dialog.show()
@@ -741,16 +809,20 @@ class MainActivity : AppCompatActivity() {
         fun pill(label: String, sel: Boolean, onClose: (() -> Unit)?, onClick: () -> Unit): LinearLayout {
             return LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
                 background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_glass_pill)?.mutate()?.apply {
                     if (sel) setTint(Color.parseColor("#2563EB"))
                 }
                 setPadding(24, 12, 20, 12)
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = 10 }
                 setOnClickListener { onClick() }
-                addView(TextView(this@MainActivity).apply { text = label; setTextColor(Color.WHITE); textSize = 12f })
+                addView(TextView(this@MainActivity).apply {
+                    text = label; setTextColor(Color.WHITE); textSize = 12f
+                    isClickable = false
+                })
                 if (onClose != null) {
                     addView(TextView(this@MainActivity).apply {
-                        text = "  ✕"; setTextColor(Color.parseColor("#FCA5A5")); textSize = 12f
+                        text = "  ✕"; setTextColor(Color.parseColor("#FCA5A5")); textSize = 12.5f
                         setOnClickListener { onClose() }
                     })
                 }
@@ -772,473 +844,103 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderSavedWebApps() {
-        savedWebAppsList.removeAllViews()
+        savedWebAppsGrid.removeAllViews()
         val arr = JSONArray(prefs.getString("pro_webapps", "[]"))
         for (i in 0 until arr.length()) {
             val obj = arr.getJSONObject(i)
             val name = obj.getString("name"); val url = obj.getString("url")
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                background = SmartProFeatures.makeMinimalCard("#22242A", 12f)
-                setPadding(26, 20, 20, 20)
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 10 }
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                setPadding(8, 12, 8, 12)
+                layoutParams = GridLayout.LayoutParams().apply {
+                    width = 0; height = ViewGroup.LayoutParams.WRAP_CONTENT
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                }
                 setOnClickListener { openWebAppInTab(name, url, false) }
+                setOnLongClickListener {
+                    AlertDialog.Builder(this@MainActivity).setTitle(name)
+                        .setMessage(if (isBn) "এই শর্টকাটটি মুছে ফেলবেন?" else "Remove this shortcut?")
+                        .setPositiveButton("Delete") { _, _ ->
+                            arr.remove(i); prefs.edit().putString("pro_webapps", arr.toString()).apply(); renderSavedWebApps()
+                        }.setNegativeButton("Cancel", null).show()
+                    true
+                }
             }
-            row.addView(TextView(this).apply {
-                text = "$name\n$url"; setTextColor(Color.WHITE); textSize = 13f
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            val iconFrame = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(120, 120)
+                background = SmartProFeatures.makeMinimalCard("#20232A", 18f)
+                setPadding(22, 22, 22, 22)
+            }
+            val img = ImageView(this).apply {
+                layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+            loadHighResFavicon(url, img)
+            iconFrame.addView(img)
+            cell.addView(iconFrame)
+            cell.addView(TextView(this).apply {
+                text = name; setTextColor(Color.WHITE); textSize = 11.5f; gravity = Gravity.CENTER; maxLines = 1; setPadding(0, 6, 0, 0)
             })
-            row.addView(TextView(this).apply {
-                text = "✕"; setTextColor(Color.parseColor("#F87171")); textSize = 15f; setPadding(16, 8, 8, 8)
-                setOnClickListener { arr.remove(i); prefs.edit().putString("pro_webapps", arr.toString()).apply(); renderSavedWebApps() }
-            })
-            savedWebAppsList.addView(row)
+            savedWebAppsGrid.addView(cell)
         }
     }
+
+    inner class AndroidNoteBridge {
+        @JavascriptInterface
+        fun onTextCopied(txt: String) {
+            runOnUiThread {
+                lastSmartCopiedText = txt
+                val cb = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cb.setPrimaryClip(ClipData.newPlainText("SmartNote", txt))
+                val activeApp = activeWebApps.getOrNull(currentWebAppIndex)
+                SmartProFeatures.injectSmartWebScripts(activeApp?.webView, true, activeApp?.isDesktop == true, txt)
+            }
+        }
+
+        @JavascriptInterface
+        fun getClipboardText(): String {
+            val cb = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            return cb.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setupHtmlSmartNote() {
+        smartNoteWebView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            allowFileAccess = true
+        }
+        smartNoteWebView.addJavascriptInterface(AndroidNoteBridge(), "AndroidNoteBridge")
+        smartNoteWebView.loadUrl("file:///android_asset/smart_note.html")
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
     private fun openWebAppMiniNotePopup() {
-        if (notesArray.length() == 0) {
-            Toast.makeText(this, if (isBn) "আগে Smart Note-এ ফোল্ডার তৈরি করুন" else "Create a folder in Smart Note first", Toast.LENGTH_SHORT).show()
-            return
-        }
-        if (activeMiniNoteFolderId == null) activeMiniNoteFolderId = notesArray.getJSONObject(0).getString("id")
-
         val dialog = BottomSheetDialog(this)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#18191D"))
-            setPadding(28, 24, 28, 28)
+        val wv = WebView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 920)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            addJavascriptInterface(AndroidNoteBridge(), "AndroidNoteBridge")
+            loadUrl("file:///android_asset/smart_note.html")
         }
-
-        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val folderSpinner = Spinner(this)
-        val folderNames = mutableListOf<String>()
-        val folderIds = mutableListOf<String>()
-        for (i in 0 until notesArray.length()) {
-            val f = notesArray.getJSONObject(i)
-            folderNames.add(f.getString("title"))
-            folderIds.add(f.getString("id"))
-        }
-        folderSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, folderNames)
-        folderSpinner.setSelection(folderIds.indexOf(activeMiniNoteFolderId).coerceAtLeast(0))
-
-        val copyNextBtn = TextView(this).apply {
-            text = "Copy Next"
-            setTextColor(Color.BLACK); textSize = 12f
-            background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_glass_pill)?.mutate()?.apply { setTint(Color.parseColor("#FF9800")) }
-            setPadding(24, 12, 24, 12)
-        }
-        header.addView(folderSpinner, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(copyNextBtn)
-        root.addView(header)
-
-        val itemsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 460).apply { topMargin = 14 }
-            addView(itemsBox)
-        }
-        root.addView(scroll)
-
-        fun populateMiniItems() {
-            itemsBox.removeAllViews()
-            val folder = findFolderById(activeMiniNoteFolderId) ?: return
-            val items = folder.getJSONArray("items")
-            for (i in 0 until items.length()) {
-                val itemObj = items.getJSONObject(i)
-                val txt = itemObj.getString("text")
-                val marked = itemObj.optBoolean("marked", false)
-                val row = TextView(this).apply {
-                    text = "${if (marked) "✓" else "${i + 1}."}  $txt"
-                    setTextColor(if (marked) Color.parseColor("#6EE7B7") else Color.WHITE)
-                    textSize = 13f
-                    background = SmartProFeatures.makeMinimalCard("#22242A", 10f)
-                    setPadding(22, 18, 22, 18)
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 10 }
-                    setOnClickListener {
-                        lastCopiedItemIndex = i
-                        copyToSystemClipboard(txt)
-                        itemObj.put("marked", true)
-                        saveAndSyncNotes()
-                        populateMiniItems()
-                        Toast.makeText(this@MainActivity, "Copied #${i + 1}", Toast.LENGTH_SHORT).show()
-                    }
-                }
-                itemsBox.addView(row)
-            }
-        }
-
-        folderSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                activeMiniNoteFolderId = folderIds[pos]
-                activeFolderId = activeMiniNoteFolderId
-                populateMiniItems()
-            }
-            override fun onNothingSelected(p: AdapterView<*>?) {}
-        }
-
-        copyNextBtn.setOnClickListener {
-            activeFolderId = activeMiniNoteFolderId
-            copyNextUnmarkedLine(true)
-            dialog.dismiss()
-        }
-
-        dialog.setContentView(root)
+        dialog.setContentView(wv)
         dialog.show()
     }
-
-    private fun setupSmartNoteControls() {
-        findViewById<Button>(R.id.btnCloudLogin).setOnClickListener {
-            val email = findViewById<EditText>(R.id.etCloudEmail).text.toString().trim().lowercase()
-            val pass = findViewById<EditText>(R.id.etCloudPass).text.toString().trim()
-            if (!email.contains("@") || pass.length < 4) {
-                Toast.makeText(this, if (isBn) "সঠিক Gmail এবং পাসওয়ার্ড দিন" else "Enter valid Gmail & password", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            loginOrSignupFirebase(email, pass)
-        }
-
-        findViewById<Button>(R.id.btnNoteOfflineMode).setOnClickListener {
-            prefs.edit().putBoolean("offline_note_active", true).apply()
-            openNoteWorkspace(null)
-        }
-
-        findViewById<Button>(R.id.btnCreateFolder).setOnClickListener {
-            val et = findViewById<EditText>(R.id.etNewFolderName)
-            val title = et.text.toString().trim().ifEmpty { "New Folder" }
-            val folder = JSONObject().put("id", System.currentTimeMillis().toString())
-                .put("title", title).put("pinned", false).put("hidden", showHiddenFolders).put("items", JSONArray())
-            val newArr = JSONArray().put(folder)
-            for (i in 0 until notesArray.length()) newArr.put(notesArray.getJSONObject(i))
-            notesArray = newArr
-            et.setText("")
-            saveAndSyncNotes()
-            renderFolders()
-        }
-
-        findViewById<TextView>(R.id.btnSendNoteLine).setOnClickListener {
-            val et = findViewById<EditText>(R.id.etQuickNoteLine)
-            val raw = et.text.toString().trim()
-            if (raw.isNotEmpty()) { addLinesToActiveFolder(raw); et.setText(""); renderFolderItems() }
-        }
-
-        findViewById<TextView>(R.id.btnNotePasteLine).setOnClickListener {
-            val cb = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            val clip = cb.primaryClip?.getItemAt(0)?.text?.toString()
-            if (!clip.isNullOrEmpty()) {
-                val et = findViewById<EditText>(R.id.etQuickNoteLine)
-                et.setText(if (et.text.isEmpty()) clip else "${et.text}\n$clip")
-            }
-        }
-
-        findViewById<TextView>(R.id.btnNoteFilter).setOnClickListener {
-            noteFilter = when (noteFilter) { "all" -> "unmarked"; "unmarked" -> "marked"; else -> "all" }
-            findViewById<TextView>(R.id.btnNoteFilter).text = noteFilter.uppercase()
-            renderFolderItems()
-        }
-
-        findViewById<TextView>(R.id.btnNoteDedup).setOnClickListener {
-            val f = findFolderById(activeFolderId) ?: return@setOnClickListener
-            val items = f.getJSONArray("items")
-            val seen = mutableSetOf<String>()
-            val clean = JSONArray()
-            for (i in 0 until items.length()) {
-                val obj = items.getJSONObject(i)
-                if (seen.add(obj.getString("text"))) clean.put(obj)
-            }
-            f.put("items", clean); saveAndSyncNotes(); renderFolderItems()
-        }
-
-        findViewById<TextView>(R.id.btnNotePhotoOcr).setOnClickListener {
-            pickOcrPhotoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        }
-        findViewById<TextView>(R.id.btnNoteTools).setOnClickListener { showSmartToolsSheet() }
-    }
-    private fun checkCloudAndLockState() {
-        val uKey = prefs.getString("cloud_ukey", null)
-        val isOffline = prefs.getBoolean("offline_note_active", false)
-        if (uKey.isNullOrEmpty() && !isOffline) {
-            noteAuthBox.visibility = View.VISIBLE
-            noteWorkspace.visibility = View.GONE
-            return
-        }
-        val pin = prefs.getString("note_pin", "") ?: ""
-        if (pin.isNotEmpty() && !prefs.getBoolean("session_unlocked", false)) {
-            val input = EditText(this).apply { hint = if (isBn) "গোপন পাসকোড দিন" else "Enter Passcode" }
-            AlertDialog.Builder(this).setTitle(if (isBn) "সিকিউরিটি লক" else "Security Lock").setView(input).setCancelable(false)
-                .setPositiveButton("Unlock") { _, _ ->
-                    if (input.text.toString() == pin) { prefs.edit().putBoolean("session_unlocked", true).apply(); openNoteWorkspace(uKey) }
-                    else { Toast.makeText(this, "Wrong PIN", Toast.LENGTH_SHORT).show(); switchMode(0) }
-                }.setNegativeButton("Cancel") { _, _ -> switchMode(0) }.show()
-        } else {
-            openNoteWorkspace(uKey)
-        }
-    }
-
-    private fun openNoteWorkspace(uKey: String?) {
-        noteAuthBox.visibility = View.GONE
-        noteWorkspace.visibility = View.VISIBLE
-        if (activeFolderId == null) showNoteFoldersView() else renderFolderItems()
-        if (!uKey.isNullOrEmpty()) pullNotesFromFirebase(uKey)
-    }
-
-    private fun loginOrSignupFirebase(email: String, pass: String) {
-        val uKey = email.replace(Regex("[^a-z0-9]"), "_")
-        val hashed = MessageDigest.getInstance("SHA-256").digest(pass.toByteArray()).joinToString("") { "%02x".format(it) }
-        thread {
-            try {
-                val conn = (URL("$fbUrl/users/$uKey.json").openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 10000; readTimeout = 10000
-                }
-                val code = conn.responseCode
-                val resp = if (code in 200..299) conn.inputStream.bufferedReader().readText() else ""
-                if (resp == "null" || resp.isEmpty()) {
-                    val payload = JSONObject().put("profile", JSONObject().put("email", email).put("pass", hashed)).put("notes", notesArray)
-                    val putConn = (URL("$fbUrl/users/$uKey.json").openConnection() as HttpURLConnection).apply {
-                        requestMethod = "PUT"; doOutput = true; setRequestProperty("Content-Type", "application/json")
-                    }
-                    putConn.outputStream.use { it.write(payload.toString().toByteArray()) }
-                    putConn.responseCode
-                } else {
-                    val userObj = JSONObject(resp)
-                    val savedPass = userObj.optJSONObject("profile")?.optString("pass", "") ?: ""
-                    if (savedPass != hashed && savedPass != pass) {
-                        runOnUiThread { Toast.makeText(this, if (isBn) "পাসওয়ার্ড ভুল!" else "Wrong Password!", Toast.LENGTH_SHORT).show() }
-                        return@thread
-                    }
-                    userObj.optJSONArray("notes")?.let { notesArray = it }
-                }
-                prefs.edit().putString("cloud_ukey", uKey).putString("cloud_email", email).putBoolean("session_unlocked", true).apply()
-                saveLocalNotes()
-                runOnUiThread {
-                    openNoteWorkspace(uKey)
-                    Toast.makeText(this, if (isBn) "ক্লাউড সিঙ্ক সফল!" else "Cloud Sync Connected!", Toast.LENGTH_SHORT).show()
-                }
-            } catch (e: Exception) {
-                runOnUiThread { Toast.makeText(this, "Error: ${e.localizedMessage ?: "Network"}", Toast.LENGTH_LONG).show() }
-            }
-        }
-    }
-
-    private fun pullNotesFromFirebase(uKey: String) {
-        thread {
-            try {
-                val txt = URL("$fbUrl/users/$uKey/notes.json").readText()
-                if (txt != "null" && txt.startsWith("[")) {
-                    notesArray = JSONArray(txt); saveLocalNotes()
-                    runOnUiThread { if (activeFolderId == null) renderFolders() else renderFolderItems() }
-                }
-            } catch (_: Exception) {}
-        }
-    }
-
-    private fun saveAndSyncNotes() {
-        saveLocalNotes()
-        val uKey = prefs.getString("cloud_ukey", null) ?: return
-        thread {
-            try {
-                val conn = (URL("$fbUrl/users/$uKey/notes.json").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "PUT"; doOutput = true; setRequestProperty("Content-Type", "application/json")
-                }
-                conn.outputStream.use { it.write(notesArray.toString().toByteArray()) }
-                conn.responseCode
-            } catch (_: Exception) {}
-        }
-    }
-
-    private fun loadLocalNotes() {
-        val f = File(filesDir, "private_notes.json")
-        if (f.exists()) notesArray = JSONArray(f.readText())
-    }
-
-    private fun saveLocalNotes() { File(filesDir, "private_notes.json").writeText(notesArray.toString()) }
-
-    private fun findFolderById(id: String?): JSONObject? {
-        if (id == null) return null
-        for (i in 0 until notesArray.length()) if (notesArray.getJSONObject(i).getString("id") == id) return notesArray.getJSONObject(i)
-        return null
-    }
-
-    private fun showNoteFoldersView() {
-        noteFoldersView.visibility = View.VISIBLE; noteItemsView.visibility = View.GONE
-        tvNoteHeaderTitle.text = if (showHiddenFolders) (if (isBn) "সিক্রেট ফোল্ডার" else "Secret Vault") else "Smart Note"
-        updateBottomBarForMode(); renderFolders()
-    }
-
-    private fun renderFolders() {
-        foldersListContainer.removeAllViews()
-        for (i in 0 until notesArray.length()) {
-            val f = notesArray.getJSONObject(i)
-            val isHidden = f.optBoolean("hidden", false)
-            if (showHiddenFolders != isHidden) continue
-            val id = f.getString("id"); val title = f.getString("title"); val items = f.getJSONArray("items")
-            var marked = 0
-            for (j in 0 until items.length()) if (items.getJSONObject(j).optBoolean("marked", false)) marked++
-
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                background = SmartProFeatures.makeMinimalCard("#22242A", 12f)
-                setPadding(26, 20, 18, 20)
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 10 }
-                setOnClickListener {
-                    activeFolderId = id; lastCopiedItemIndex = -1
-                    noteFoldersView.visibility = View.GONE; noteItemsView.visibility = View.VISIBLE
-                    tvNoteHeaderTitle.text = title; updateBottomBarForMode(); renderFolderItems()
-                }
-            }
-            card.addView(TextView(this).apply {
-                text = "$title\n$marked / ${items.length()} marked"; setTextColor(Color.WHITE); textSize = 13.5f
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            card.addView(TextView(this).apply {
-                text = "⋮"; setTextColor(Color.WHITE); textSize = 18f; setPadding(18, 6, 12, 6)
-                setOnClickListener {
-                    val opts = arrayOf(if (isHidden) "Unhide Folder" else "Hide Folder (Secret)", "Delete Folder")
-                    AlertDialog.Builder(this@MainActivity).setItems(opts) { _, w ->
-                        if (w == 0) f.put("hidden", !isHidden) else notesArray.remove(i)
-                        saveAndSyncNotes(); renderFolders()
-                    }.show()
-                }
-            })
-            foldersListContainer.addView(card)
-        }
-    }
-    private fun renderFolderItems() {
-        noteItemsContainer.removeAllViews()
-        val f = findFolderById(activeFolderId) ?: return
-        val items = f.getJSONArray("items")
-        var markedCount = 0
-        for (i in 0 until items.length()) {
-            val itemObj = items.getJSONObject(i)
-            val txt = itemObj.getString("text"); val marked = itemObj.optBoolean("marked", false)
-            if (marked) markedCount++
-            if (noteFilter == "unmarked" && marked) continue
-            if (noteFilter == "marked" && !marked) continue
-
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                background = SmartProFeatures.makeMinimalCard("#22242A", 10f)
-                setPadding(22, 16, 16, 16)
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 8 }
-            }
-            row.addView(TextView(this).apply {
-                text = "${i + 1}. $txt"; setTextColor(if (marked) Color.parseColor("#6EE7B7") else Color.WHITE)
-                textSize = 13f; setTextIsSelectable(true)
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            row.addView(TextView(this).apply {
-                text = if (marked) "✓" else "Copy"; setTextColor(Color.BLACK); textSize = 11.5f
-                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_glass_pill)?.mutate()?.apply {
-                    setTint(Color.parseColor(if (marked) "#10B981" else "#FF9800"))
-                }
-                setPadding(22, 10, 22, 10)
-                setOnClickListener {
-                    lastCopiedItemIndex = i; copyToSystemClipboard(txt); itemObj.put("marked", true)
-                    saveAndSyncNotes(); renderFolderItems(); updateCopyNextLabel()
-                }
-            })
-            noteItemsContainer.addView(row)
-        }
-        tvNoteStats.text = "Total: ${items.length()} | Marked: $markedCount | Left: ${items.length() - markedCount}"
-        updateCopyNextLabel()
-    }
-
-    private fun copyNextUnmarkedLine(fromMiniPopup: Boolean) {
-        val f = findFolderById(activeFolderId) ?: return
-        val items = f.getJSONArray("items")
-        var nextIdx = -1
-        for (i in (lastCopiedItemIndex + 1) until items.length()) if (!items.getJSONObject(i).optBoolean("marked", false)) { nextIdx = i; break }
-        if (nextIdx == -1) for (i in 0 until items.length()) if (!items.getJSONObject(i).optBoolean("marked", false)) { nextIdx = i; break }
-        if (nextIdx == -1) { Toast.makeText(this, if (isBn) "সব লাইন মার্ক হয়ে গেছে!" else "All marked!", Toast.LENGTH_SHORT).show(); return }
-        val itemObj = items.getJSONObject(nextIdx)
-        val txt = itemObj.getString("text"); lastCopiedItemIndex = nextIdx
-        copyToSystemClipboard(txt); itemObj.put("marked", true); saveAndSyncNotes()
-        if (!fromMiniPopup && activeFolderId != null) renderFolderItems()
-        updateCopyNextLabel()
-        Toast.makeText(this, "Copied #${nextIdx + 1}", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun updateCopyNextLabel() {
-        val f = findFolderById(activeFolderId) ?: return
-        val items = f.getJSONArray("items")
-        var nextIdx = -1
-        for (i in (lastCopiedItemIndex + 1) until items.length()) if (!items.getJSONObject(i).optBoolean("marked", false)) { nextIdx = i; break }
-        if (nextIdx == -1) for (i in 0 until items.length()) if (!items.getJSONObject(i).optBoolean("marked", false)) { nextIdx = i; break }
-        navBtnCenterAction.text = if (nextIdx == -1) "Done" else "Copy Next #${nextIdx + 1}"
-    }
-
-    private fun addLinesToActiveFolder(raw: String) {
-        val f = findFolderById(activeFolderId) ?: return
-        val items = f.getJSONArray("items")
-        raw.split("\n").map { it.trim() }.filter { it.isNotEmpty() }.forEach { items.put(JSONObject().put("text", it).put("marked", false)) }
-        saveAndSyncNotes()
-    }
-
-    private fun saveHighlightToDefaultNote(text: String) {
-        if (notesArray.length() == 0) notesArray.put(JSONObject().put("id", System.currentTimeMillis().toString()).put("title", "Web Clips").put("hidden", false).put("items", JSONArray()))
-        val target = findFolderById(activeFolderId) ?: notesArray.getJSONObject(0)
-        val items = target.getJSONArray("items")
-        text.split("\n").map { it.trim() }.filter { it.isNotEmpty() }.forEach { items.put(JSONObject().put("text", it).put("marked", false)) }
-        saveAndSyncNotes()
-        Toast.makeText(this, if (isBn) "Smart Note-এ সেভ হয়েছে!" else "Saved to Smart Note!", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun copyToSystemClipboard(txt: String) {
-        lastSmartCopiedText = txt
-        val cb = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cb.setPrimaryClip(ClipData.newPlainText("SmartNote", txt))
-        val activeApp = activeWebApps.getOrNull(currentWebAppIndex)
-        SmartProFeatures.injectSmartWebScripts(activeApp?.webView, true, activeApp?.isDesktop == true, txt)
-    }
-
-    private fun processPhotoWithOcr(uri: Uri) {
-        val file = saveImageLocally(uri, "ocr_${System.currentTimeMillis()}.jpg") ?: return
-        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(InputImage.fromFilePath(this, Uri.fromFile(file)))
-            .addOnSuccessListener { res ->
-                val extracted = res.text.trim()
-                if (extracted.isNotEmpty()) { saveHighlightToDefaultNote(extracted); if (activeFolderId != null) renderFolderItems() else renderFolders() }
-            }
-    }
-    private fun showSmartToolsSheet() {
-        val opts = arrayOf(if (isBn) "ফোন নম্বর আলাদা করুন" else "Extract Phone Numbers", if (isBn) "লিংক আলাদা করুন" else "Extract Links", if (isBn) "ভাষা: বাংলা / English" else "Language: বাংলা / English")
-        AlertDialog.Builder(this).setTitle("Smart Tools").setItems(opts) { _, w ->
-            if (w == 2) { isBn = !isBn; applyGlobalLanguage() }
-            else {
-                val input = EditText(this).apply { hint = "Paste text..." }
-                AlertDialog.Builder(this).setView(input).setPositiveButton("Extract") { _, _ ->
-                    val regex = if (w == 0) Regex("\\+?\\d[\\d\\s\\-]{6,15}\\d") else Regex("https?://[^\\s]+")
-                    val found = regex.findAll(input.text.toString()).map { it.value.trim() }.distinct().joinToString("\n")
-                    if (found.isNotEmpty()) { saveHighlightToDefaultNote(found); if (activeFolderId != null) renderFolderItems() }
-                }.show()
-            }
-        }.show()
-    }
-
-    private fun showSmartNoteBottomMenu() {
-        val opts = arrayOf("Pro Browser", "Standalone WebApps", if (isBn) "সিক্রেট ফোল্ডার অন/অফ" else "Toggle Secret Folders", if (isBn) "পাসকোড সেট" else "Set Passcode", if (isBn) "ক্লাউড লগআউট" else "Cloud Logout")
-        AlertDialog.Builder(this).setTitle("Smart Note").setItems(opts) { _, w ->
-            when (w) {
-                0 -> switchMode(0); 1 -> switchMode(1)
-                2 -> { showHiddenFolders = !showHiddenFolders; showNoteFoldersView() }
-                3 -> {
-                    val inp = EditText(this).apply { hint = "New PIN" }
-                    AlertDialog.Builder(this).setView(inp).setPositiveButton("Save") { _, _ -> prefs.edit().putString("note_pin", inp.text.toString().trim()).apply() }.show()
-                }
-                4 -> { prefs.edit().remove("cloud_ukey").remove("offline_note_active").remove("session_unlocked").apply(); checkCloudAndLockState() }
-            }
-        }.show()
-    }
-
     private fun saveBrowserHistory(title: String, url: String) {
         if (url == "about:blank") return
         val domain = Uri.parse(url).host?.removePrefix("www.") ?: "Other"
         val arr = JSONArray(prefs.getString("pro_history_v2", "[]"))
         val next = JSONArray().put(JSONObject().put("title", title).put("url", url).put("domain", domain))
-        for (i in 0 until arr.length().coerceAtMost(50)) next.put(arr.getJSONObject(i))
+        for (i in 0 until arr.length().coerceAtMost(60)) next.put(arr.getJSONObject(i))
         prefs.edit().putString("pro_history_v2", next.toString()).apply()
     }
 
     private fun showGroupedHistorySheet() {
         val dialog = BottomSheetDialog(this)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#18191D")); setPadding(28, 24, 28, 28) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#141518")); setPadding(28, 24, 28, 28) }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 14) }
         top.addView(TextView(this).apply { text = if (isBn) "হিস্ট্রি (গ্রুপ অনুযায়ী)" else "Grouped History"; setTextColor(Color.WHITE); textSize = 16f; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
         top.addView(TextView(this).apply {
@@ -1260,7 +962,7 @@ class MainActivity : AppCompatActivity() {
             listBox.addView(TextView(this).apply { text = "$dom (${entries.size})"; setTextColor(Color.parseColor("#60A5FA")); textSize = 12f; setPadding(6, 12, 6, 6) })
             entries.forEach { (origIdx, obj) ->
                 val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = SmartProFeatures.makeMinimalCard("#22242A", 10f); setPadding(20, 14, 14, 14)
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = SmartProFeatures.makeMinimalCard("#20232A", 10f); setPadding(20, 14, 14, 14)
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 8 }
                     setOnClickListener { dialog.dismiss(); loadInBrowser(obj.getString("url")) }
                 }
@@ -1313,7 +1015,7 @@ class MainActivity : AppCompatActivity() {
                 val wv = activeWebApps.getOrNull(currentWebAppIndex)?.webView
                 if (wv != null && wv.canGoBack()) wv.goBack() else if (currentWebAppIndex != -1) selectWebAppTab(-1)
             }
-            2 -> if (activeFolderId != null) { activeFolderId = null; showNoteFoldersView() }
+            2 -> smartNoteWebView.evaluateJavascript("if(typeof closeFolder==='function')closeFolder();", null)
         }
     }
 
@@ -1321,10 +1023,23 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val tab = browserTabs.getOrNull(activeBrowserTab)
-                if (currentMode == 0 && tab != null && !tab.isHomeVisible && tab.webView.canGoBack()) tab.webView.goBack()
-                else if (currentMode == 1 && activeWebApps.getOrNull(currentWebAppIndex)?.webView?.canGoBack() == true) activeWebApps[currentWebAppIndex].webView.goBack()
-                else if (currentMode == 2 && activeFolderId != null) { activeFolderId = null; showNoteFoldersView() }
-                else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
+                if (currentMode == 0 && tab != null && !tab.isHomeVisible && tab.webView.canGoBack()) {
+                    tab.webView.goBack()
+                } else if (currentMode == 1 && activeWebApps.getOrNull(currentWebAppIndex)?.webView?.canGoBack() == true) {
+                    activeWebApps[currentWebAppIndex].webView.goBack()
+                } else if (currentMode == 1 && currentWebAppIndex != -1) {
+                    selectWebAppTab(-1)
+                } else if (currentMode == 2 && smartNoteWebView.canGoBack()) {
+                    smartNoteWebView.goBack()
+                } else {
+                    val now = System.currentTimeMillis()
+                    if (now - lastBackPressTime < 2000) {
+                        finishAffinity()
+                    } else {
+                        lastBackPressTime = now
+                        Toast.makeText(this@MainActivity, if (isBn) "অ্যাপ বন্ধ করতে আবার ব্যাক চাপুন" else "Press back again to exit", Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         })
     }

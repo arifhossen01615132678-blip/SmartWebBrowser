@@ -17,162 +17,81 @@
         android:layout_height="match_parent"
         android:background="#55121316" />
 
-    <!-- মূল ফুল-স্ক্রিন ওয়ার্কস্পেস -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
-        <!-- সেকশন ১: Pro Browser (ফ্লোটিং ও ব্লিংক-মুক্ত ফুল-স্ক্রিন) -->
-        <FrameLayout
+        <!-- সেকশন ১: Pro Browser (সলিড টপ সার্চ বার + ফুল-স্ক্রিন) -->
+        <LinearLayout
             android:id="@+id/browserSection"
             android:layout_width="match_parent"
-            android:layout_height="match_parent">
+            android:layout_height="match_parent"
+            android:orientation="vertical">
 
-            <FrameLayout
-                android:id="@+id/browserWebContainer"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:paddingBottom="50dp"
-                android:visibility="gone" />
-
-            <!-- হোম ভিউ: ড্র্যাগেবল বড় ঘড়ি, তারিখ ও সার্চ বার -->
-            <FrameLayout
-                android:id="@+id/browserHomeView"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:paddingHorizontal="22dp">
-
-                <LinearLayout
-                    android:id="@+id/draggableHomeWidget"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center"
-                    android:gravity="center"
-                    android:orientation="vertical"
-                    android:paddingVertical="10dp">
-
-                    <TextView
-                        android:id="@+id/tvBrowserClock"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:letterSpacing="0.02"
-                        android:text="06:00 AM"
-                        android:textColor="#F8FAFC"
-                        android:textSize="50sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvBrowserDateAll"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:layout_marginBottom="24dp"
-                        android:gravity="center"
-                        android:text="Wednesday, 9 Dec 2026"
-                        android:textColor="#E2E8F0"
-                        android:textSize="13sp" />
-
-                    <LinearLayout
-                        android:id="@+id/homeCenterSearchBox"
-                        android:layout_width="match_parent"
-                        android:layout_height="50dp"
-                        android:background="@drawable/bg_glass_pill"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingHorizontal="16dp">
-
-                        <TextView
-                            android:id="@+id/tvHomeEngineBadge"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="G"
-                            android:textColor="#60A5FA"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-
-                        <EditText
-                            android:id="@+id/etHomeCenterSearch"
-                            android:layout_width="0dp"
-                            android:layout_height="match_parent"
-                            android:layout_weight="1"
-                            android:background="@null"
-                            android:hint="Search or type URL..."
-                            android:imeOptions="actionSearch"
-                            android:inputType="text"
-                            android:paddingHorizontal="12dp"
-                            android:singleLine="true"
-                            android:textColor="#F8FAFC"
-                            android:textColorHint="#94A3B8"
-                            android:textSize="14.5sp" />
-
-                        <TextView
-                            android:id="@+id/btnHomePasteSearch"
-                            android:layout_width="32dp"
-                            android:layout_height="32dp"
-                            android:gravity="center"
-                            android:text="⎘"
-                            android:textColor="#CBD5E1"
-                            android:textSize="17sp" />
-                    </LinearLayout>
-                </LinearLayout>
-            </FrameLayout>
-
-            <!-- ফ্লোটিং টপ অ্যাড্রেস বার (ব্লিংক ছাড়াই স্মুথ অ্যানিমেশনে হাইড/শো হবে) -->
             <LinearLayout
                 android:id="@+id/browserTopBar"
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:layout_marginHorizontal="10dp"
-                android:layout_marginTop="28dp"
-                android:background="@drawable/bg_glass_pill"
+                android:layout_height="52dp"
+                android:background="#121316"
                 android:elevation="6dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingHorizontal="12dp"
+                android:paddingHorizontal="10dp"
+                android:paddingTop="4dp"
                 android:visibility="gone">
 
-                <TextView
-                    android:id="@+id/tvEngineBadge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:paddingHorizontal="6dp"
-                    android:text="G"
-                    android:textColor="#60A5FA"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <EditText
-                    android:id="@+id/etBrowserUrl"
+                <LinearLayout
                     android:layout_width="0dp"
-                    android:layout_height="match_parent"
+                    android:layout_height="38dp"
                     android:layout_weight="1"
-                    android:background="@null"
-                    android:hint="Search or type URL..."
-                    android:imeOptions="actionGo"
-                    android:inputType="textUri"
-                    android:paddingHorizontal="8dp"
-                    android:singleLine="true"
-                    android:textColor="#F8FAFC"
-                    android:textColorHint="#94A3B8"
-                    android:textSize="13sp" />
+                    android:background="@drawable/bg_glass_pill"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="12dp">
 
-                <TextView
-                    android:id="@+id/btnBrowserPasteGo"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:gravity="center"
-                    android:text="⎘"
-                    android:textColor="#CBD5E1"
-                    android:textSize="16sp" />
+                    <TextView
+                        android:id="@+id/tvEngineBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="6dp"
+                        android:text="G"
+                        android:textColor="#60A5FA"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/btnBrowserReload"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:gravity="center"
-                    android:text="↻"
-                    android:textColor="#E2E8F0"
-                    android:textSize="18sp" />
+                    <EditText
+                        android:id="@+id/etBrowserUrl"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@null"
+                        android:hint="Search or type URL..."
+                        android:imeOptions="actionGo"
+                        android:inputType="textUri"
+                        android:paddingHorizontal="8dp"
+                        android:singleLine="true"
+                        android:textColor="#F8FAFC"
+                        android:textColorHint="#94A3B8"
+                        android:textSize="13.5sp" />
+
+                    <TextView
+                        android:id="@+id/btnBrowserPasteGo"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:gravity="center"
+                        android:text="⎘"
+                        android:textColor="#CBD5E1"
+                        android:textSize="16sp" />
+
+                    <TextView
+                        android:id="@+id/btnBrowserReload"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:gravity="center"
+                        android:text="↻"
+                        android:textColor="#E2E8F0"
+                        android:textSize="18sp" />
+                </LinearLayout>
             </LinearLayout>
 
             <ProgressBar
@@ -180,18 +99,111 @@
                 style="?android:attr/progressBarStyleHorizontal"
                 android:layout_width="match_parent"
                 android:layout_height="2dp"
-                android:layout_marginTop="74dp"
                 android:max="100"
                 android:progressTint="#60A5FA"
                 android:visibility="gone" />
-        </FrameLayout>
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <FrameLayout
+                    android:id="@+id/browserWebContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
+
+                <!-- হোম ভিউ: একটু ওপরে ও পরিপাটি সাইজের ঘড়ি, তারিখ ও সার্চ বার -->
+                <FrameLayout
+                    android:id="@+id/browserHomeView"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:paddingHorizontal="22dp">
+
+                    <LinearLayout
+                        android:id="@+id/draggableHomeWidget"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="top|center_horizontal"
+                        android:layout_marginTop="82dp"
+                        android:gravity="center"
+                        android:orientation="vertical"
+                        android:paddingVertical="8dp">
+
+                        <TextView
+                            android:id="@+id/tvBrowserClock"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:letterSpacing="0.02"
+                            android:text="06:00 AM"
+                            android:textColor="#F8FAFC"
+                            android:textSize="36sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvBrowserDateAll"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:layout_marginBottom="20dp"
+                            android:gravity="center"
+                            android:text="Wednesday, 9 Dec 2026"
+                            android:textColor="#E2E8F0"
+                            android:textSize="12sp" />
+
+                        <LinearLayout
+                            android:id="@+id/homeCenterSearchBox"
+                            android:layout_width="match_parent"
+                            android:layout_height="46dp"
+                            android:background="@drawable/bg_glass_pill"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp">
+
+                            <TextView
+                                android:id="@+id/tvHomeEngineBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="G"
+                                android:textColor="#60A5FA"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <EditText
+                                android:id="@+id/etHomeCenterSearch"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:background="@null"
+                                android:hint="Search or type URL..."
+                                android:imeOptions="actionSearch"
+                                android:inputType="text"
+                                android:paddingHorizontal="12dp"
+                                android:singleLine="true"
+                                android:textColor="#F8FAFC"
+                                android:textColorHint="#94A3B8"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:id="@+id/btnHomePasteSearch"
+                                android:layout_width="32dp"
+                                android:layout_height="32dp"
+                                android:gravity="center"
+                                android:text="⎘"
+                                android:textColor="#CBD5E1"
+                                android:textSize="17sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </FrameLayout>
+            </FrameLayout>
+        </LinearLayout>
         <!-- সেকশন ২: Standalone WebApps + Social Media App Drawer -->
         <FrameLayout
             android:id="@+id/webAppSection"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:paddingTop="26dp"
-            android:paddingBottom="50dp"
+            android:paddingTop="6dp"
             android:visibility="gone">
 
             <LinearLayout
@@ -202,9 +214,7 @@
                 <HorizontalScrollView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:paddingHorizontal="10dp"
-                    android:paddingBottom="6dp"
-                    android:scrollbars="none">
+                    android:visibility="gone">
 
                     <LinearLayout
                         android:id="@+id/webAppTabStrip"
@@ -325,7 +335,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="34dp"
                 android:layout_gravity="bottom|center_horizontal"
-                android:layout_marginBottom="10dp"
+                android:layout_marginBottom="56dp"
                 android:background="@drawable/bg_glass_pill"
                 android:backgroundTint="#10B981"
                 android:elevation="8dp"
@@ -342,8 +352,7 @@
             android:id="@+id/smartNoteSection"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:paddingTop="24dp"
-            android:paddingBottom="50dp"
+            android:paddingTop="6dp"
             android:visibility="gone">
 
             <WebView
@@ -352,11 +361,11 @@
                 android:layout_height="match_parent" />
         </FrameLayout>
 
-        <!-- নিচের ফিক্সড স্লিম নেভিগেশন বার (ব্লিংক-মুক্ত ও Swipe-Up সমর্থিত) -->
+        <!-- নিচের ফিক্সড স্লিম নেভিগেশন বার -->
         <LinearLayout
             android:id="@+id/fixedBottomNavBar"
             android:layout_width="match_parent"
-            android:layout_height="50dp"
+            android:layout_height="48dp"
             android:layout_gravity="bottom"
             android:background="#F2121316"
             android:elevation="8dp"

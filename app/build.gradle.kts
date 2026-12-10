@@ -11,14 +11,27 @@ android {
         applicationId = "com.smart.webbrowser"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 3
+        versionName = "3.0"
+    }
+
+    signingConfigs {
+        create("fixedDebug") {
+            storeFile = file("fixed-debug.keystore")
+            storePassword = "android123"
+            keyAlias = "smartbrowser"
+            keyPassword = "android123"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("fixedDebug")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("fixedDebug")
         }
     }
     compileOptions {

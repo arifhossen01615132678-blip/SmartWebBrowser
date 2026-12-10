@@ -104,43 +104,46 @@ class MainActivity : AppCompatActivity() {
         fileUploadCallback = null
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
+        override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
-        window.statusBarColor = Color.parseColor("#121316")
-        window.navigationBarColor = Color.parseColor("#0D0E11")
+        try {
+            setContentView(R.layout.activity_main)
+            window.statusBarColor = Color.parseColor("#121316")
+            window.navigationBarColor = Color.parseColor("#0D0E11")
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val perms = arrayOf(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO)
-            if (perms.any { ContextCompat.checkSelfPermission(this, it) != android.content.pm.PackageManager.PERMISSION_GRANTED }) {
-                requestPermissions(perms, 102)
+            isBn = prefs.getString("lang", "bn") == "bn"
+            SmartProFeatures.currentThemeIndex = prefs.getInt("theme_idx", 0)
+            SmartProFeatures.currentSearchEngine = prefs.getInt("search_idx", 0)
+
+            bindViews()
+            applyThemeAndWallpaper()
+            applyGlobalLanguage()
+            startLiveClockAndDates()
+            setupLauncherDock()
+            setupBrowserControls()
+            setupWebAppControls()
+            setupHtmlSmartNote()
+            setupAndroid3ButtonNav()
+            setupBackHandler()
+
+            findViewById<TextView?>(R.id.btnHomeChangeWallpaper)?.setOnClickListener {
+                pickWallpaperLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }
+            findViewById<TextView?>(R.id.btnWebAppWallpaper)?.setOnClickListener {
+                pickWallpaperLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
+
+            switchMode(0)
+            handleIncomingIntent(intent)
+        } catch (e: Exception) {
+            setContentView(TextView(this).apply {
+                text = "CRASH REASON:\n${android.util.Log.getStackTraceString(e)}"
+                setTextColor(Color.WHITE)
+                setBackgroundColor(Color.BLACK)
+                setPadding(40, 80, 40, 40)
+                textSize = 12f
+            })
         }
-
-        isBn = prefs.getString("lang", "bn") == "bn"
-        SmartProFeatures.currentThemeIndex = prefs.getInt("theme_idx", 0)
-        SmartProFeatures.currentSearchEngine = prefs.getInt("search_idx", 0)
-
-        bindViews()
-        applyThemeAndWallpaper()
-        applyGlobalLanguage()
-        startLiveClockAndDates()
-        setupLauncherDock()
-        setupBrowserControls()
-        setupWebAppControls()
-        setupHtmlSmartNote()
-        setupAndroid3ButtonNav()
-        setupBackHandler()
-
-        findViewById<TextView>(R.id.btnHomeChangeWallpaper).setOnClickListener {
-            pickWallpaperLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        }
-        findViewById<TextView>(R.id.btnWebAppWallpaper).setOnClickListener {
-            pickWallpaperLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        }
-
-        switchMode(0)
-        handleIncomingIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {

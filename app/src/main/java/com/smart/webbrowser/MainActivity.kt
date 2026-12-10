@@ -648,22 +648,28 @@ class MainActivity : AppCompatActivity() {
     private fun createProWebView(isWebApp: Boolean, incognito: Boolean, isWindowsPc: Boolean = false): WebView {
         return WebView(this).apply {
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                        setLayerType(View.LAYER_TYPE_NONE, null)
             isScrollbarFadingEnabled = true
 
             if (!isWebApp) {
+                var lastToggleTime = 0L
                 setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+                    val now = System.currentTimeMillis()
+                    if (now - lastToggleTime < 350) return@setOnScrollChangeListener
                     val dy = scrollY - oldScrollY
                     val viaBar = findViewById<LinearLayout>(R.id.viaBrowserBottomBar)
-                    if (dy > 18 && scrollY > 120) {
+                    if (dy > 45 && scrollY > 220 && browserTopBar.visibility == View.VISIBLE) {
+                        lastToggleTime = now
                         browserTopBar.visibility = View.GONE
                         viaBar.visibility = View.GONE
-                    } else if (dy < -18 || scrollY <= 20) {
+                    } else if ((dy < -45 || scrollY <= 15) && browserTopBar.visibility != View.VISIBLE) {
+                        lastToggleTime = now
                         browserTopBar.visibility = View.VISIBLE
                         viaBar.visibility = View.VISIBLE
                     }
                 }
             }
+
 
             settings.apply {
                 javaScriptEnabled = SmartProFeatures.isJavaScriptEnabled
@@ -734,6 +740,10 @@ class MainActivity : AppCompatActivity() {
                         val tab = browserTabs.getOrNull(activeBrowserTab)
                         viaBtnForward.alpha = if (tab?.webView?.canGoForward() == true) 1.0f else 0.35f
                     }
+                override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                    return true
+                }
+                    
                 }
             }
             webChromeClient = object : WebChromeClient() {
@@ -1032,4 +1042,9 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         CookieManager.getInstance().flush()
     }
+        override fun onDestroy() {
+        clockHandler.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+
 }

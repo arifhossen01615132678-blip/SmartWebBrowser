@@ -445,18 +445,18 @@ object SmartProFeatures {
         root.addView(gridContainer)
         root.addView(pageIndicator)
 
-        val footer = LinearLayout(activity).apply {
+                val footer = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             setPadding(12, 4, 12, 2)
         }
-        footer.addView(TextView(activity).apply {
-            text = "⏻"
-            setTextColor(Color.parseColor("#F87171"))
-            textSize = 18f
-            setPadding(24, 8, 24, 8)
+        val powerIcon = ImageView(activity).apply {
+            setImageResource(android.R.drawable.ic_lock_power_off)
+            setColorFilter(Color.parseColor("#F87171"))
+            setPadding(24, 14, 24, 14)
             setOnClickListener { dialog.dismiss(); onExitApp() }
-        })
+        }
+        footer.addView(powerIcon, LinearLayout.LayoutParams(96, 96))
         footer.addView(TextView(activity).apply {
             text = "⌄"
             setTextColor(Color.parseColor("#E2E8F0"))
@@ -469,6 +469,53 @@ object SmartProFeatures {
         dialog.setContentView(root)
         dialog.show()
     }
+
+    fun showDarkOptionSheet(
+        activity: MainActivity,
+        title: String,
+        options: List<String>,
+        selectedIndex: Int,
+        onSelect: (Int) -> Unit
+    ) {
+        val sheet = BottomSheetDialog(activity)
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#141518"))
+            setPadding(32, 26, 32, 32)
+        }
+        box.addView(TextView(activity).apply {
+            text = title
+            setTextColor(Color.WHITE)
+            textSize = 16.5f
+            setPadding(0, 0, 0, 18)
+        })
+        options.forEachIndexed { idx, label ->
+            val isSel = idx == selectedIndex
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = makeMinimalCard(if (isSel) "#1E293B" else "#1A1C22", 12f)
+                setPadding(24, 20, 24, 20)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 10 }
+                setOnClickListener { sheet.dismiss(); onSelect(idx) }
+            }
+            row.addView(TextView(activity).apply {
+                text = label
+                setTextColor(if (isSel) Color.parseColor("#60A5FA") else Color.parseColor("#F1F5F9"))
+                textSize = 14.5f
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            row.addView(TextView(activity).apply {
+                text = if (isSel) "◉" else "○"
+                setTextColor(if (isSel) Color.parseColor("#60A5FA") else Color.parseColor("#475569"))
+                textSize = 17f
+            })
+            box.addView(row)
+        }
+        sheet.setContentView(box)
+        sheet.show()
+    }
+
     fun showViaToolsDialog(
         activity: MainActivity,
         isBn: Boolean,
@@ -476,24 +523,22 @@ object SmartProFeatures {
         dimOverlay: View?,
         onReload: () -> Unit
     ) {
-        val opts = arrayOf(
+        val opts = listOf(
             if (isBn) "☀ ব্রাইটনেস কন্ট্রোল (Brightness)" else "☀ Screen Brightness",
             "${if (isBn) "Ad-Blocker (বিজ্ঞাপন ব্লক)" else "Ad-Blocker"}: ${if (isAdBlockEnabled) "ON" else "OFF"}",
             "${if (isBn) "1DM Fast Unblock (DoH)" else "1DM Fast Unblock (DoH)"}: ${if (isDohEnabled) "ON" else "OFF"}",
             if (isBn) "পেজের সোর্স কোড দেখুন" else "View Page Source"
         )
-        AlertDialog.Builder(activity)
-            .setTitle(if (isBn) "ব্রাউজার টুলস" else "Browser Tools")
-            .setItems(opts) { _, w ->
-                when (w) {
-                    0 -> showBrightnessDialog(activity, isBn, dimOverlay)
-                    1 -> { isAdBlockEnabled = !isAdBlockEnabled; onReload() }
-                    2 -> { isDohEnabled = !isDohEnabled; onReload() }
-                    3 -> activeWebView?.evaluateJavascript("document.documentElement.outerHTML") { html ->
-                        AlertDialog.Builder(activity).setTitle("Source").setMessage(html?.take(2500) ?: "").setPositiveButton("OK", null).show()
-                    }
+        showDarkOptionSheet(activity, if (isBn) "ব্রাউজার টুলস" else "Browser Tools", opts, -1) { w ->
+            when (w) {
+                0 -> showBrightnessDialog(activity, isBn, dimOverlay)
+                1 -> { isAdBlockEnabled = !isAdBlockEnabled; onReload() }
+                2 -> { isDohEnabled = !isDohEnabled; onReload() }
+                3 -> activeWebView?.evaluateJavascript("document.documentElement.outerHTML") { html ->
+                    showDarkOptionSheet(activity, "Page Source", listOf(html?.take(1200) ?: ""), -1) {}
                 }
-            }.show()
+            }
+        }
     }
 
     fun showViaFullSettings(
@@ -562,73 +607,57 @@ object SmartProFeatures {
 
         addCategoryTitle("General")
         addFlatItem(if (isBn) "সার্চ ইঞ্জিন (Search Engine)" else "Search Engine", searchEngines[currentSearchEngine].first) {
-            currentSearchEngine = (currentSearchEngine + 1) % searchEngines.size; onThemeOrLangChanged()
+            showDarkOptionSheet(activity, "Search Engine", searchEngines.map { it.first }, currentSearchEngine) { idx ->
+                currentSearchEngine = idx; onThemeOrLangChanged()
+            }
         }
         addFlatItem("User-agent", if (isDesktopMode) "Windows 11 PC (Chrome 131)" else "Android Mobile (Default)") {
-            isDesktopMode = !isDesktopMode
-            activeWebView?.settings?.userAgentString = if (isDesktopMode) WINDOWS_11_UA else null
-            onReload()
+            val uaList = listOf("Android Mobile (Default)", "Windows 11 PC (Chrome 131)")
+            showDarkOptionSheet(activity, "User-agent", uaList, if (isDesktopMode) 1 else 0) { idx ->
+                isDesktopMode = (idx == 1)
+                activeWebView?.settings?.userAgentString = if (isDesktopMode) WINDOWS_11_UA else null
+                onReload()
+            }
         }
         addFlatItem(if (isBn) "ডেটা পরিষ্কার করুন (Clear data)" else "Clear data", "Cache, History, Cookies") {
             activeWebView?.clearCache(true)
             android.webkit.CookieManager.getInstance().removeAllCookies(null)
             Toast.makeText(activity, "Browser data cleared", Toast.LENGTH_SHORT).show()
         }
-        addFlatItem("Ad blocking", "Block ads & trackers", isAdBlockEnabled) {
-            isAdBlockEnabled = !isAdBlockEnabled; onReload()
-        }
-        addFlatItem("Restore tabs on startup", null, isRestoreTabs) {
-            isRestoreTabs = !isRestoreTabs
-        }
-        addFlatItem("Set as default browser", null) {
-            try { activity.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) } catch (_: Exception) {}
-        }
+        addFlatItem("Ad blocking", "Block ads & trackers", isAdBlockEnabled) { isAdBlockEnabled = !isAdBlockEnabled; onReload() }
+        addFlatItem("Restore tabs on startup", null, isRestoreTabs) { isRestoreTabs = !isRestoreTabs }
 
         addCategoryTitle("Customization")
         addFlatItem(if (isBn) "ভাষা (Language)" else "Language", if (isBn) "বাংলা" else "English") {
-            activity.toggleGlobalLanguageFromSettings(); onThemeOrLangChanged()
+            showDarkOptionSheet(activity, "Language", listOf("বাংলা (Bengali)", "English"), if (isBn) 0 else 1) { idx ->
+                if ((idx == 0) != isBn) { activity.toggleGlobalLanguageFromSettings(); onThemeOrLangChanged() }
+            }
         }
         addFlatItem("Theme", themes[currentThemeIndex].first) {
-            currentThemeIndex = (currentThemeIndex + 1) % themes.size; onThemeOrLangChanged()
+            showDarkOptionSheet(activity, "Theme", themes.map { it.first }, currentThemeIndex) { idx ->
+                currentThemeIndex = idx; onThemeOrLangChanged()
+            }
         }
         addFlatItem("Wallpaper", "Choose home background") { onPickWallpaper() }
         addFlatItem("Brightness & Night Dim", if (appBrightnessPercent < 0) "Auto" else "$appBrightnessPercent%") {
             showBrightnessDialog(activity, isBn, dimOverlay)
         }
-        addFlatItem("Night mode", null, isWebNightMode) {
-            isWebNightMode = !isWebNightMode
-            injectSmartWebScripts(activeWebView, false, false, "")
-        }
-        addFlatItem("Reader mode", null, isReaderMode) {
-            isReaderMode = !isReaderMode
-            injectSmartWebScripts(activeWebView, false, false, "")
-        }
+        addFlatItem("Night mode", null, isWebNightMode) { isWebNightMode = !isWebNightMode; injectSmartWebScripts(activeWebView, false, false, "") }
+        addFlatItem("Reader mode", null, isReaderMode) { isReaderMode = !isReaderMode; injectSmartWebScripts(activeWebView, false, false, "") }
         addFlatItem("Font size (Text Zoom)", "$pageTextZoom%") {
-            pageTextZoom = if (pageTextZoom >= 140) 85 else pageTextZoom + 15
-            activeWebView?.settings?.textZoom = pageTextZoom
+            val zooms = listOf("85%", "100%", "115%", "130%", "150%")
+            val vals = listOf(85, 100, 115, 130, 150)
+            showDarkOptionSheet(activity, "Font size", zooms, vals.indexOf(pageTextZoom).coerceAtLeast(1)) { idx ->
+                pageTextZoom = vals[idx]; activeWebView?.settings?.textZoom = pageTextZoom
+            }
         }
 
-        addCategoryTitle("Privacy")
+        addCategoryTitle("Privacy & Advanced")
         addFlatItem("Do Not Track", null, isDoNotTrack) { isDoNotTrack = !isDoNotTrack }
         addFlatItem("Disable WebRTC (Mobile)", "Protect IP on mobile browser", isDisableWebRtc) { isDisableWebRtc = !isDisableWebRtc }
         addFlatItem("1DM Fast Unblock (DoH)", "Cloudflare 1.1.1.1 Encrypted DNS", isDohEnabled) { isDohEnabled = !isDohEnabled }
-
-        addCategoryTitle("Advanced & Scripts")
-        addFlatItem("JavaScript", null, isJavaScriptEnabled) {
-            isJavaScriptEnabled = !isJavaScriptEnabled
-            activeWebView?.settings?.javaScriptEnabled = isJavaScriptEnabled
-            onReload()
-        }
-        addFlatItem("Cookies", null, isCookiesEnabled) {
-            isCookiesEnabled = !isCookiesEnabled
-            android.webkit.CookieManager.getInstance().setAcceptCookie(isCookiesEnabled)
-        }
-        addFlatItem("Scripts (Custom User JS)", if (customUserScript.isEmpty()) "Add custom JavaScript" else "Script Active") {
-            val et = EditText(activity).apply { setText(customUserScript); hint = "document.body.style..." }
-            AlertDialog.Builder(activity).setTitle("Custom User Script").setView(et)
-                .setPositiveButton("Save") { _, _ -> customUserScript = et.text.toString(); onReload() }
-                .setNegativeButton("Cancel", null).show()
-        }
+        addFlatItem("JavaScript", null, isJavaScriptEnabled) { isJavaScriptEnabled = !isJavaScriptEnabled; activeWebView?.settings?.javaScriptEnabled = isJavaScriptEnabled; onReload() }
+        addFlatItem("Cookies", null, isCookiesEnabled) { isCookiesEnabled = !isCookiesEnabled; android.webkit.CookieManager.getInstance().setAcceptCookie(isCookiesEnabled) }
         addFlatItem("About", "Smart OS Launcher & Dual Browser v3.0") {}
 
         val scroll = ScrollView(activity).apply { addView(root) }
@@ -651,26 +680,35 @@ object SmartProFeatures {
             {"name":"Instagram","url":"https://instagram.com","desktop":false},
             {"name":"X","url":"https://x.com","desktop":false}
         ]"""
-        if (!prefs.contains("social_apps_v4")) {
-            prefs.edit().putString("social_apps_v4", defaultJson).apply()
+        if (!prefs.contains("social_apps_v5")) {
+            prefs.edit().putString("social_apps_v5", defaultJson).apply()
         }
 
-        val dialog = BottomSheetDialog(activity)
+        val dialog = android.app.Dialog(activity)
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+
+        val glassBg = GradientDrawable().apply {
+            setColor(Color.parseColor("#CC181B22"))
+            cornerRadius = 48f
+            setStroke(2, Color.parseColor("#44FFFFFF"))
+        }
+
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#141518"))
-            setPadding(28, 24, 28, 28)
+            background = glassBg
+            setPadding(36, 32, 36, 36)
         }
 
         val topRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(4, 0, 4, 18)
+            setPadding(8, 0, 8, 22)
         }
         topRow.addView(TextView(activity).apply {
             text = "Social Folder"
             setTextColor(Color.WHITE)
-            textSize = 17f
+            textSize = 18f
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
 
@@ -678,7 +716,7 @@ object SmartProFeatures {
 
         fun renderAppDrawer() {
             appGrid.removeAllViews()
-            val arr = org.json.JSONArray(prefs.getString("social_apps_v4", defaultJson))
+            val arr = org.json.JSONArray(prefs.getString("social_apps_v5", defaultJson))
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
                 val name = obj.getString("name")
@@ -699,21 +737,19 @@ object SmartProFeatures {
                         onOpenSocialApp(name, url, isDesk)
                     }
                     setOnLongClickListener {
-                        AlertDialog.Builder(activity).setTitle(name)
-                            .setMessage(if (isBn) "এই অ্যাপটি মুছে ফেলবেন?" else "Remove this app?")
-                            .setPositiveButton("Delete") { _, _ ->
-                                arr.remove(i)
-                                prefs.edit().putString("social_apps_v4", arr.toString()).apply()
-                                renderAppDrawer()
-                            }.setNegativeButton("Cancel", null).show()
+                        showDarkOptionSheet(activity, name, listOf(if (isBn) "মুছে ফেলুন (Remove)" else "Remove App"), -1) {
+                            arr.remove(i)
+                            prefs.edit().putString("social_apps_v5", arr.toString()).apply()
+                            renderAppDrawer()
+                        }
                         true
                     }
                 }
 
                 val iconFrame = FrameLayout(activity).apply {
                     layoutParams = LinearLayout.LayoutParams(124, 124)
-                    background = makeMinimalCard("#20232A", 18f)
-                    setPadding(22, 22, 22, 22)
+                    background = makeMinimalCard("#242833", 20f)
+                    setPadding(20, 20, 20, 20)
                 }
                 val img = ImageView(activity).apply {
                     layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -725,7 +761,7 @@ object SmartProFeatures {
 
                 cell.addView(TextView(activity).apply {
                     text = name
-                    setTextColor(Color.parseColor("#E2E8F0"))
+                    setTextColor(Color.parseColor("#F1F5F9"))
                     textSize = 11.5f
                     gravity = Gravity.CENTER
                     maxLines = 1
@@ -736,27 +772,27 @@ object SmartProFeatures {
         }
 
         val addBtn = TextView(activity).apply {
-            text = if (isBn) "+ যোগ করুন" else "+ Add"
+            text = if (isBn) "+ যোগ" else "+ Add"
             setTextColor(Color.WHITE)
             textSize = 12f
             background = ContextCompat.getDrawable(activity, R.drawable.bg_glass_pill)?.mutate()?.apply {
                 setTint(Color.parseColor("#2563EB"))
             }
-            setPadding(24, 10, 24, 10)
+            setPadding(22, 10, 22, 10)
             setOnClickListener {
                 val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 20, 40, 10) }
-                val etN = EditText(activity).apply { hint = "App Name (e.g. LinkedIn)" }
+                val etN = EditText(activity).apply { hint = "App Name" }
                 val etU = EditText(activity).apply { hint = "URL (https://...)" }
-                val cbD = CheckBox(activity).apply { text = "Open in Windows PC Mode" }
+                val cbD = CheckBox(activity).apply { text = "Windows PC Mode" }
                 box.addView(etN); box.addView(etU); box.addView(cbD)
-                AlertDialog.Builder(activity).setTitle("Add Social App").setView(box).setPositiveButton("Save") { _, _ ->
+                AlertDialog.Builder(activity).setTitle("Add App").setView(box).setPositiveButton("Save") { _, _ ->
                     val n = etN.text.toString().trim()
                     var u = etU.text.toString().trim()
                     if (n.isNotEmpty() && u.isNotEmpty()) {
                         if (!u.startsWith("http")) u = "https://$u"
-                        val arr = org.json.JSONArray(prefs.getString("social_apps_v4", defaultJson))
+                        val arr = org.json.JSONArray(prefs.getString("social_apps_v5", defaultJson))
                         arr.put(org.json.JSONObject().put("name", n).put("url", u).put("desktop", cbD.isChecked))
-                        prefs.edit().putString("social_apps_v4", arr.toString()).apply()
+                        prefs.edit().putString("social_apps_v5", arr.toString()).apply()
                         renderAppDrawer()
                     }
                 }.setNegativeButton("Cancel", null).show()
@@ -769,6 +805,10 @@ object SmartProFeatures {
         root.addView(appGrid)
 
         dialog.setContentView(root)
+        dialog.window?.setLayout((activity.resources.displayMetrics.widthPixels * 0.88).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
         dialog.show()
     }
 }
+
+    
+                

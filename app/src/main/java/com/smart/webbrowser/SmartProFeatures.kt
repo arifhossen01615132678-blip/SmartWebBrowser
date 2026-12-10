@@ -236,41 +236,28 @@ object SmartProFeatures {
                 var readerSt = document.getElementById('smart-via-reader');
                 if ($isReaderMode) {
                     if (!readerSt) {
-                        readerSt = document.createElement('style');
-                        readerSt.id = 'smart-via-reader';
-                        readerSt.innerHTML = 'nav, header, footer, aside, iframe, .ad, [class*="sidebar"], [class*="banner"] { display: none !important; } body { max-width: 720px !important; margin: 0 auto !important; padding: 18px !important; font-size: 18px !important; line-height: 1.75 !important; }';
-                        document.head && document.head.appendChild(readerSt);
-                    }
-                } else if (readerSt) {
-                    readerSt.remove();
+    fun injectSmartWebScripts(webView: WebView?, isWebApp: Boolean, isPcMode: Boolean, lastCopiedText: String) {
+        if (webView == null) return
+        val js = """
+            (function() {
+                if (window.__smartInjected) return;
+                window.__smartInjected = true;
+                var nm = ${if (isWebNightMode) "true" else "false"};
+                var rm = ${if (isReaderMode) "true" else "false"};
+                if (nm) {
+                    var s = document.getElementById('smart-night-style') || document.createElement('style');
+                    s.id = 'smart-night-style';
+                    s.innerHTML = 'html { filter: invert(90%) hue-rotate(180deg) !important; background: #111 !important; } img, video { filter: invert(100%) hue-rotate(180deg) !important; }';
+                    document.head.appendChild(s);
                 }
-                if ($isAdBlockEnabled) {
-                    var adSt = document.getElementById('smart-adblock-css') || document.createElement('style');
-                    adSt.id = 'smart-adblock-css';
-                    adSt.innerHTML = '[id*="google_ads"], [class*="adsbygoogle"], [id*="ad-banner"], .ad-container, .sponsored-ad { display: none !important; }';
-                    document.head && document.head.appendChild(adSt);
-                }
-                window.__smartCopiedText = '$safeCopied';
-                if (!window.__smartFocusHooked) {
-                    window.__smartFocusHooked = true;
-                    document.addEventListener('focusin', function(e) {
-                        var el = e.target;
-                        if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) {
-                            window.__smartLastInput = el;
-                            if (window.SmartBridge && window.__smartCopiedText) {
-                                window.SmartBridge.onInputFocused(window.__smartCopiedText);
-                            }
-                        }
-                    }, true);
-                }
-                if ('$safeCustomJs'.length > 0 && !window.__customJsRan) {
-                    window.__customJsRan = true;
-                    try { eval('$safeCustomJs'); } catch(e) {}
+                if (rm) {
+                    document.querySelectorAll('header,nav,aside,footer,iframe,.ads').forEach(function(e){ e.style.display='none'; });
                 }
             })();
         """.trimIndent()
         webView.evaluateJavascript(js, null)
     }
+
 
     fun pasteIntoFocusedWebInput(webView: WebView?, text: String) {
         if (webView == null || text.isEmpty()) return

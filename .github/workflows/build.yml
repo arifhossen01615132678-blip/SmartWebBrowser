@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout code
@@ -19,9 +21,16 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Generate Fixed Debug Keystore
+      - name: Restore Permanent Debug Keystore
         run: |
-          keytool -genkey -v -keystore app/fixed-debug.keystore -storepass android123 -alias smartbrowser -keypass android123 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SmartBrowser, OU=Dev, O=Smart, L=Dhaka, S=Dhaka, C=BD"
+          if [ ! -f app/fixed-debug.keystore ]; then
+            keytool -genkey -v -keystore app/fixed-debug.keystore -storepass android123 -alias smartbrowser -keypass android123 -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SmartBrowser, OU=Dev, O=Smart, L=Dhaka, S=Dhaka, C=BD"
+            git config --global user.name "github-actions"
+            git config --global user.email "actions@github.com"
+            git add -f app/fixed-debug.keystore
+            git commit -m "Save permanent keystore"
+            git push
+          fi
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3

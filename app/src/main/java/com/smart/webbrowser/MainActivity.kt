@@ -744,7 +744,7 @@ class MainActivity : AppCompatActivity() {
                     return true
                 }
                     
-                }
+                
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest?) {

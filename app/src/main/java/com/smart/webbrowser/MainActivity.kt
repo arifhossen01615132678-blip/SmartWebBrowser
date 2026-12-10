@@ -908,16 +908,25 @@ class MainActivity : AppCompatActivity() {
         selectWebAppTab(activeWebApps.size - 1)
     }
 
-    private fun selectWebAppTab(idx: Int) {
+        private fun selectWebAppTab(idx: Int) {
         currentWebAppIndex = idx
         chipSmartPaste.visibility = View.GONE
         if (idx == -1) {
-            webAppCreatorView.visibility = View.VISIBLE; webAppWebContainer.visibility = View.GONE; renderSavedWebApps()
+            bgWallpaper.visibility = View.VISIBLE
+            themeTintOverlay.visibility = View.VISIBLE
+            webAppCreatorView.visibility = View.VISIBLE
+            webAppWebContainer.visibility = View.GONE
+            renderSavedWebApps()
         } else if (idx in activeWebApps.indices) {
-            webAppCreatorView.visibility = View.GONE; webAppWebContainer.visibility = View.VISIBLE
-            webAppWebContainer.removeAllViews(); webAppWebContainer.addView(activeWebApps[idx].webView)
+            bgWallpaper.visibility = View.GONE
+            themeTintOverlay.visibility = View.GONE
+            webAppCreatorView.visibility = View.GONE
+            webAppWebContainer.visibility = View.VISIBLE
+            webAppWebContainer.removeAllViews()
+            webAppWebContainer.addView(activeWebApps[idx].webView)
         }
     }
+
 
     private fun saveWebAppRecord(name: String, url: String) {
         val arr = JSONArray(prefs.getString("pro_webapps", "[]"))

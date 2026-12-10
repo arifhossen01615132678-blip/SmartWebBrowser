@@ -337,7 +337,7 @@
                         android:src="@drawable/ic_nav_menu" />
                 </LinearLayout>
             </LinearLayout>
-            <!-- মোড ২: Standalone WebApps -->
+                   <!-- মোড ২: Standalone WebApps -->
             <FrameLayout
                 android:id="@+id/webAppSection"
                 android:layout_width="match_parent"
@@ -347,7 +347,8 @@
                 <FrameLayout
                     android:id="@+id/webAppWebContainer"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent" />
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
 
                 <ScrollView
                     android:id="@+id/webAppCreatorView"
@@ -367,13 +368,32 @@
                             android:orientation="vertical"
                             android:padding="16dp">
 
-                            <TextView
+                            <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="WebApp Launcher"
-                                android:textColor="#F8FAFC"
-                                android:textSize="15.5sp"
-                                android:textStyle="bold" />
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="WebApp Launcher"
+                                    android:textColor="#F8FAFC"
+                                    android:textSize="15.5sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/btnWebAppWallpaper"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="28dp"
+                                    android:background="@drawable/bg_glass_pill"
+                                    android:gravity="center"
+                                    android:paddingHorizontal="10dp"
+                                    android:text="🖼 Wallpaper"
+                                    android:textColor="#E2E8F0"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
 
                             <EditText
                                 android:id="@+id/etWebAppName"
@@ -394,7 +414,7 @@
                                 android:layout_height="42dp"
                                 android:layout_marginTop="8dp"
                                 android:background="@drawable/bg_glass_pill"
-                               :hint="Website URL (https://...)"
+                                android:hint="Website URL (https://...)"
                                 android:inputType="textUri"
                                 android:paddingHorizontal="14dp"
                                 android:singleLine="true"
@@ -428,7 +448,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="34dp"
                     android:layout_gravity="bottom|center_horizontal"
-                    android:layout_marginBottom="16dp"
+                    android:layout_marginBottom="14dp"
                     android:background="@drawable/bg_glass_pill"
                     android:backgroundTint="#10B981"
                     android:elevation="8dp"
@@ -440,8 +460,7 @@
                     android:textStyle="bold"
                     android:visibility="gone" />
             </FrameLayout>
-
-            <!-- মোড ৩: আপনার আলাদা HTML Smart Note (smart_note.html) -->
+              <!-- মোড ৩: HTML Smart Note -->
             <FrameLayout
                 android:id="@+id/smartNoteSection"
                 android:layout_width="match_parent"
@@ -467,13 +486,13 @@
                     android:layout_height="match_parent"
                     android:gravity="center"
                     android:orientation="vertical"
-                    android:paddingVertical="20dp">
+                    android:paddingVertical="16dp">
 
                     <TextView
                         android:id="@+id/tvRecentsTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="14dp"
+                        android:layout_marginBottom="12dp"
                         android:text="Recent Apps (Swipe up to close)"
                         android:textColor="#CBD5E1"
                         android:textSize="13sp" />
@@ -497,8 +516,8 @@
                     <TextView
                         android:id="@+id/btnClearAllRecents"
                         android:layout_width="wrap_content"
-                        android:layout_height="40dp"
-                        android:layout_marginTop="14dp"
+                        android:layout_height="38dp"
+                        android:layout_marginTop="12dp"
                         android:background="@drawable/bg_glass_pill"
                         android:backgroundTint="#262A34"
                         android:gravity="center"
@@ -511,11 +530,11 @@
             </FrameLayout>
         </FrameLayout>
 
-        <!-- একদম নিচে আসল মোবাইলের মতো ৩-বাটন সিস্টেম নেভিগেশন বার -->
+        <!-- একদম নিচে গ্যাপহীন ৩-বাটন সিস্টেম নেভিগেশন বার -->
         <LinearLayout
             android:id="@+id/androidSystemNavBar"
             android:layout_width="match_parent"
-            android:layout_height="46dp"
+            android:layout_height="40dp"
             android:background="#0D0E11"
             android:elevation="12dp"
             android:gravity="center"
@@ -529,7 +548,7 @@
                 android:gravity="center"
                 android:text="◀"
                 android:textColor="#E2E8F0"
-                android:textSize="16sp" />
+                android:textSize="15sp" />
 
             <TextView
                 android:id="@+id/sysBtnHome"
@@ -539,7 +558,7 @@
                 android:gravity="center"
                 android:text="●"
                 android:textColor="#FFFFFF"
-                android:textSize="18sp" />
+                android:textSize="17sp" />
 
             <TextView
                 android:id="@+id/sysBtnRecents"
@@ -549,7 +568,7 @@
                 android:gravity="center"
                 android:text="■"
                 android:textColor="#E2E8F0"
-                android:textSize="16sp" />
+                android:textSize="15sp" />
         </LinearLayout>
     </LinearLayout>
 
@@ -562,3 +581,4 @@
         android:clickable="false"
         android:focusable="false" />
 </FrameLayout>
+                           

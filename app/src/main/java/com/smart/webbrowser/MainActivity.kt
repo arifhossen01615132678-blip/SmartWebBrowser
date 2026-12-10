@@ -2,7 +2,6 @@ package com.smart.webbrowser
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.*
 import android.graphics.Bitmap
@@ -74,7 +73,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var viaBtnHome: ImageView
     private lateinit var viaBtnTabs: TextView
     private lateinit var viaBtnMenu: ImageView
-
     private lateinit var webAppSection: FrameLayout
     private lateinit var webAppWebContainer: FrameLayout
     private lateinit var webAppCreatorView: ScrollView
@@ -105,6 +103,7 @@ class MainActivity : AppCompatActivity() {
         fileUploadCallback?.onReceiveValue(uris)
         fileUploadCallback = null
     }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -148,7 +147,6 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         handleIncomingIntent(intent)
     }
-
     private fun bindViews() {
         bgWallpaper = findViewById(R.id.bgWallpaper)
         themeTintOverlay = findViewById(R.id.themeTintOverlay)
@@ -207,6 +205,7 @@ class MainActivity : AppCompatActivity() {
         }
         clockHandler.post(ticker)
     }
+
     private fun getBanglaDateString(cal: Calendar): String {
         val bnMonths = arrayOf("বৈশাখ", "জ্যৈষ্ঠ", "আষাঢ়", "শ্রাবণ", "ভাদ্র", "আশ্বিন", "কার্তিক", "অগ্রহায়ণ", "পৌষ", "মাঘ", "ফাল্গুন", "চৈত্র")
         val dayOfYear = cal.get(Calendar.DAY_OF_YEAR)
@@ -297,6 +296,7 @@ class MainActivity : AppCompatActivity() {
         isBn = !isBn
         applyGlobalLanguage()
     }
+
     private fun applyThemeAndWallpaper() {
         val (_, bgHex, accentHex) = SmartProFeatures.themes[SmartProFeatures.currentThemeIndex]
         findViewById<FrameLayout>(R.id.rootContainer).setBackgroundColor(Color.parseColor(bgHex))
@@ -628,6 +628,7 @@ class MainActivity : AppCompatActivity() {
         val tab = browserTabs.getOrNull(activeBrowserTab) ?: return
         tab.webView.loadUrl(url)
     }
+
     inner class SmartWebBridge {
         @JavascriptInterface
         fun onInputFocused(copiedText: String) {
@@ -648,7 +649,7 @@ class MainActivity : AppCompatActivity() {
     private fun createProWebView(isWebApp: Boolean, incognito: Boolean, isWindowsPc: Boolean = false): WebView {
         return WebView(this).apply {
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                        setLayerType(View.LAYER_TYPE_NONE, null)
+            setLayerType(View.LAYER_TYPE_NONE, null)
             isScrollbarFadingEnabled = true
 
             if (!isWebApp) {
@@ -669,7 +670,6 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-
 
             settings.apply {
                 javaScriptEnabled = SmartProFeatures.isJavaScriptEnabled
@@ -705,7 +705,6 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this@MainActivity, if (isBn) "ডাউনলোড শুরু: $fileName" else "Downloading: $fileName", Toast.LENGTH_SHORT).show()
                 } catch (_: Exception) {}
             }
-
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     if (!isWebApp) {
@@ -740,10 +739,13 @@ class MainActivity : AppCompatActivity() {
                         val tab = browserTabs.getOrNull(activeBrowserTab)
                         viaBtnForward.alpha = if (tab?.webView?.canGoForward() == true) 1.0f else 0.35f
                     }
+                }
+
                 override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
                     return true
                 }
-                }
+            }
+
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest?) {
                     runOnUiThread {
@@ -782,7 +784,8 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        }
+    }
+
     private fun createNewBrowserTab(url: String?, incognito: Boolean, isPc: Boolean) {
         val wv = createProWebView(false, incognito, isPc)
         browserTabs.add(BrowserTab(wv, incognito, isPc))
@@ -1039,9 +1042,9 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         CookieManager.getInstance().flush()
     }
-        override fun onDestroy() {
+
+    override fun onDestroy() {
         clockHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
-
 }

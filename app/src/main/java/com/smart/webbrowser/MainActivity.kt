@@ -149,7 +149,7 @@ class MainActivity : AppCompatActivity() {
         handleIncomingIntent(intent)
     }
 
-        } catch (e: Exception) {
+         catch (e: Exception) {
             setContentView(TextView(this).apply {
                 text = "CRASH REASON:\n${android.util.Log.getStackTraceString(e)}"
                 setTextColor(Color.WHITE)

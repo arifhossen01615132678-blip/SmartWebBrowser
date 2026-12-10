@@ -743,9 +743,7 @@ class MainActivity : AppCompatActivity() {
                 override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
                     return true
                 }
-                    
-                
-            }
+                }
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest?) {
                     runOnUiThread {
@@ -784,8 +782,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-    }
-    }
+        }
     private fun createNewBrowserTab(url: String?, incognito: Boolean, isPc: Boolean) {
         val wv = createProWebView(false, incognito, isPc)
         browserTabs.add(BrowserTab(wv, incognito, isPc))

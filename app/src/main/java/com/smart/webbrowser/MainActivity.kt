@@ -104,37 +104,51 @@ class MainActivity : AppCompatActivity() {
         fileUploadCallback = null
     }
 
-        override fun onCreate(savedInstanceState: Bundle?) {
+            override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        try {
-            setContentView(R.layout.activity_main)
-            window.statusBarColor = Color.parseColor("#121316")
-            window.navigationBarColor = Color.parseColor("#0D0E11")
+        setContentView(R.layout.activity_main)
 
-            isBn = prefs.getString("lang", "bn") == "bn"
-            SmartProFeatures.currentThemeIndex = prefs.getInt("theme_idx", 0)
-            SmartProFeatures.currentSearchEngine = prefs.getInt("search_idx", 0)
+        isBn = prefs.getString("lang", "bn") == "bn"
+        SmartProFeatures.currentThemeIndex = prefs.getInt("theme_idx", 0)
+        SmartProFeatures.currentSearchEngine = prefs.getInt("search_idx", 0)
 
-            bindViews()
-            applyThemeAndWallpaper()
-            applyGlobalLanguage()
-            startLiveClockAndDates()
-            setupLauncherDock()
-            setupBrowserControls()
-            setupWebAppControls()
-            setupHtmlSmartNote()
-            setupAndroid3ButtonNav()
-            setupBackHandler()
+        bindViews()
 
-            findViewById<TextView?>(R.id.btnHomeChangeWallpaper)?.setOnClickListener {
-                pickWallpaperLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }
-            findViewById<TextView?>(R.id.btnWebAppWallpaper)?.setOnClickListener {
-                pickWallpaperLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        val rootView = findViewById<FrameLayout>(R.id.rootContainer)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(rootView) { _, insets ->
+            val sysBars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            launcherHomeSection.setPadding(0, sysBars.top, 0, 0)
+            browserSection.setPadding(0, sysBars.top, 0, 0)
+            webAppSection.setPadding(0, sysBars.top, 0, 0)
+            smartNoteSection.setPadding(0, sysBars.top, 0, 0)
+            findViewById<LinearLayout>(R.id.androidSystemNavBar).setPadding(0, 0, 0, sysBars.bottom)
+            insets
+        }
 
-            switchMode(0)
-            handleIncomingIntent(intent)
+        applyThemeAndWallpaper()
+        applyGlobalLanguage()
+        startLiveClockAndDates()
+        setupLauncherDock()
+        setupBrowserControls()
+        setupWebAppControls()
+        setupHtmlSmartNote()
+        setupAndroid3ButtonNav()
+        setupBackHandler()
+
+        findViewById<TextView?>(R.id.btnHomeChangeWallpaper)?.setOnClickListener {
+            pickWallpaperLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
+        findViewById<TextView?>(R.id.btnWebAppWallpaper)?.setOnClickListener {
+            pickWallpaperLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
+
+        switchMode(0)
+        handleIncomingIntent(intent)
+    }
+
         } catch (e: Exception) {
             setContentView(TextView(this).apply {
                 text = "CRASH REASON:\n${android.util.Log.getStackTraceString(e)}"

@@ -39,7 +39,7 @@ object SmartProFeatures {
     var currentSearchEngine = 0
     var currentThemeIndex = 0
     var pageTextZoom = 100
-    var appBrightnessPercent = -1 // -1 = Auto System
+    var appBrightnessPercent = -1
     var extraDimPercent = 0
 
     const val WINDOWS_11_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -102,7 +102,6 @@ object SmartProFeatures {
         val alpha = ((extraDimPercent.coerceIn(0, 80) / 100f) * 255).toInt()
         dimOverlay?.setBackgroundColor(Color.argb(alpha, 0, 0, 0))
     }
-
     fun showBrightnessDialog(activity: MainActivity, isBn: Boolean, dimOverlay: View?) {
         val dialog = BottomSheetDialog(activity)
         val root = LinearLayout(activity).apply {
@@ -188,14 +187,13 @@ object SmartProFeatures {
         dialog.setContentView(root)
         dialog.show()
     }
-    fun injectSmartWebScripts(webView: WebView?, isWebApp: Boolean, isWindowsPc: Boolean, copiedText: String) {
+
+    fun injectSmartWebScripts(webView: WebView?, isWebApp: Boolean, isPcMode: Boolean, lastCopiedText: String) {
         if (webView == null) return
-        val useDesktop = isWindowsPc || (!isWebApp && isDesktopMode)
-        val safeCopied = copiedText.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n")
-        val safeCustomJs = customUserScript.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n")
+        val useDesktop = isPcMode || (!isWebApp && isDesktopMode)
         val js = """
             (function() {
-                if ($isWindowsPc) {
+                if ($isPcMode) {
                     try {
                         Object.defineProperty(navigator, 'platform', { get: function() { return 'Win32'; } });
                         Object.defineProperty(navigator, 'oscpu', { get: function() { return 'Windows NT 10.0; Win64; x64'; } });
@@ -208,7 +206,7 @@ object SmartProFeatures {
                         Object.defineProperty(navigator, 'standalone', { get: function() { return true; } });
                     } catch(e) {}
                 }
-                if ($isDisableWebRtc && !$isWindowsPc) {
+                if ($isDisableWebRtc && !$isPcMode) {
                     try { navigator.mediaDevices.getUserMedia = undefined; window.RTCPeerConnection = undefined; } catch(e) {}
                 }
                 var vp = document.querySelector('meta[name="viewport"]');
@@ -222,33 +220,18 @@ object SmartProFeatures {
                 } else {
                     vp.setAttribute('content', 'width=device-width, initial-scale=1.0, minimum-scale=0.5, maximum-scale=5.0, user-scalable=yes');
                 }
-                var darkSt = document.getElementById('smart-via-dark');
-                if ($isWebNightMode) {
-                    if (!darkSt) {
-                        darkSt = document.createElement('style');
-                        darkSt.id = 'smart-via-dark';
-                        darkSt.innerHTML = 'html, body { background-color: #121212 !important; color: #e4e4e7 !important; } div, section, article, header, footer, nav, main, aside, ul, li, p, span, a { background-color: transparent !important; color: #e4e4e7 !important; border-color: #27272a !important; } input, textarea { background-color: #1e1e22 !important; color: #ffffff !important; } img, video, canvas, svg { filter: none !important; opacity: 1 !important; }';
-                        document.head && document.head.appendChild(darkSt);
-                    }
-                } else if (darkSt) {
-                    darkSt.remove();
-                }
-                var readerSt = document.getElementById('smart-via-reader');
-                if ($isReaderMode) {
-                    if (!readerSt) {
-    fun injectSmartWebScripts(webView: WebView?, isWebApp: Boolean, isPcMode: Boolean, lastCopiedText: String) {
-        if (webView == null) return
-        val js = """
-            (function() {
-                if (window.__smartInjected) return;
-                window.__smartInjected = true;
                 var nm = ${if (isWebNightMode) "true" else "false"};
                 var rm = ${if (isReaderMode) "true" else "false"};
+                var s = document.getElementById('smart-night-style');
                 if (nm) {
-                    var s = document.getElementById('smart-night-style') || document.createElement('style');
-                    s.id = 'smart-night-style';
-                    s.innerHTML = 'html { filter: invert(90%) hue-rotate(180deg) !important; background: #111 !important; } img, video { filter: invert(100%) hue-rotate(180deg) !important; }';
-                    document.head.appendChild(s);
+                    if (!s) {
+                        s = document.createElement('style');
+                        s.id = 'smart-night-style';
+                        s.innerHTML = 'html { filter: invert(90%) hue-rotate(180deg) !important; background: #111 !important; } img, video { filter: invert(100%) hue-rotate(180deg) !important; }';
+                        document.head && document.head.appendChild(s);
+                    }
+                } else if (s) {
+                    s.remove();
                 }
                 if (rm) {
                     document.querySelectorAll('header,nav,aside,footer,iframe,.ads').forEach(function(e){ e.style.display='none'; });
@@ -257,7 +240,6 @@ object SmartProFeatures {
         """.trimIndent()
         webView.evaluateJavascript(js, null)
     }
-
 
     fun pasteIntoFocusedWebInput(webView: WebView?, text: String) {
         if (webView == null || text.isEmpty()) return
@@ -300,7 +282,6 @@ object SmartProFeatures {
             setBackgroundColor(Color.parseColor("#141518"))
             setPadding(24, 22, 24, 18)
         }
-
         val pageIndicator = TextView(activity).apply {
             text = "•  ◦"
             setTextColor(Color.parseColor("#94A3B8"))
@@ -308,17 +289,14 @@ object SmartProFeatures {
             gravity = Gravity.CENTER
             setPadding(0, 8, 0, 4)
         }
-
         val gridContainer = FrameLayout(activity)
         var currentMenuPage = 0
-
         data class MenuAction(val label: String, val active: Boolean, val glyph: String, val onClick: () -> Unit)
 
         fun renderMenuPage(page: Int) {
             currentMenuPage = page
             pageIndicator.text = if (page == 0) "•  ◦" else "◦  •"
             gridContainer.removeAllViews()
-
             val items = if (page == 0) {
                 listOf(
                     MenuAction(if (isBn) "নাইট মোড" else "Night mode", isWebNightMode, "☾") {
@@ -374,12 +352,10 @@ object SmartProFeatures {
                     MenuAction(if (isBn) "নতুন ট্যাব" else "New tab", false, "+") { onNewTab(false) }
                 )
             }
-
             val grid = GridLayout(activity).apply {
                 columnCount = 5
                 layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
-
             items.forEach { item ->
                 val cell = LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
@@ -432,7 +408,7 @@ object SmartProFeatures {
         root.addView(gridContainer)
         root.addView(pageIndicator)
 
-                val footer = LinearLayout(activity).apply {
+        val footer = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             setPadding(12, 4, 12, 2)
@@ -452,7 +428,6 @@ object SmartProFeatures {
             setOnClickListener { dialog.dismiss() }
         })
         root.addView(footer)
-
         dialog.setContentView(root)
         dialog.show()
     }
@@ -502,7 +477,6 @@ object SmartProFeatures {
         sheet.setContentView(box)
         sheet.show()
     }
-
     fun showViaToolsDialog(
         activity: MainActivity,
         isBn: Boolean,
@@ -543,7 +517,6 @@ object SmartProFeatures {
             setBackgroundColor(Color.parseColor("#0D0D0F"))
             setPadding(34, 28, 34, 34)
         }
-
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -796,6 +769,3 @@ object SmartProFeatures {
         dialog.show()
     }
 }
-
-    
-                

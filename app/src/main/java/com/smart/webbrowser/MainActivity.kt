@@ -801,7 +801,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-    }
+    
 
     private fun createNewBrowserTab(url: String?, incognito: Boolean, isPc: Boolean) {
         val wv = createProWebView(false, incognito, isPc)
@@ -1073,4 +1073,20 @@ class MainActivity : AppCompatActivity() {
         clockHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
+        fun toggleGlobalLanguageFromSettings() {
+        isBn = !isBn
+        prefs.edit().putBoolean("is_bn", isBn).apply()
+    }
+
+    fun loadHighResFavicon(url: String, imageView: ImageView) {
+        val host = android.net.Uri.parse(url).host ?: return
+        val iconUrl = "https://google.com"
+        Thread {
+            try {
+                val bmp = android.graphics.BitmapFactory.decodeStream(java.net.URL(iconUrl).openStream())
+                runOnUiThread { imageView.setImageBitmap(bmp) }
+            } catch (_: Exception) {}
+        }.start()
+    }
+
 }

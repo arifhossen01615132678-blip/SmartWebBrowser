@@ -20,7 +20,6 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:fitsSystemWindows="true"
         android:orientation="vertical">
 
         <FrameLayout
@@ -29,13 +28,13 @@
             android:layout_height="0dp"
             android:layout_weight="1">
 
-            <!-- মোড ০: HyperOS লঞ্চার হোম স্ক্রিন -->
+            <!-- মোড ০: মাল্টি-পেজ HyperOS লঞ্চার হোম স্ক্রিন -->
             <FrameLayout
                 android:id="@+id/launcherHomeSection"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:paddingHorizontal="18dp"
-                android:paddingTop="8dp"
+                android:paddingTop="10dp"
                 android:paddingBottom="12dp">
 
                 <LinearLayout
@@ -43,7 +42,6 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_gravity="top"
-                    android:gravity="top"
                     android:orientation="horizontal">
 
                     <LinearLayout
@@ -60,7 +58,7 @@
                             android:includeFontPadding="false"
                             android:text="03:50"
                             android:textColor="#FFFFFF"
-                            android:textSize="52sp" />
+                            android:textSize="50sp" />
 
                         <TextView
                             android:id="@+id/tvBrowserDateAll"
@@ -73,50 +71,125 @@
                     </LinearLayout>
 
                     <LinearLayout
+                        android:id="@+id/weatherWidgetCard"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:background="@drawable/bg_glass_card"
                         android:gravity="end"
-                        android:orientation="vertical">
-
-                        <LinearLayout
-                            android:id="@+id/weatherWidgetCard"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:background="@drawable/bg_glass_card"
-                            android:gravity="end"
-                            android:orientation="vertical"
-                            android:paddingHorizontal="12dp"
-                            android:paddingVertical="8dp">
-
-                            <TextView
-                                android:id="@+id/tvWeatherTemp"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="26°C ☀"
-                                android:textColor="#FFFFFF"
-                                android:textSize="17sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/tvWeatherCity"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Dhaka • Clear"
-                                android:textColor="#CBD5E1"
-                                android:textSize="10.5sp" />
-                        </LinearLayout>
+                        android:orientation="vertical"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="8dp">
 
                         <TextView
-                            android:id="@+id/btnHomeChangeWallpaper"
+                            android:id="@+id/tvWeatherTemp"
                             android:layout_width="wrap_content"
-                            android:layout_height="28dp"
-                            android:layout_marginTop="6dp"
-                            android:background="@drawable/bg_glass_pill"
-                            android:gravity="center"
-                            android:paddingHorizontal="10dp"
-                            android:text="🖼 Wallpaper"
-                            android:textColor="#E2E8F0"
+                            android:layout_height="wrap_content"
+                            android:text="26°C ☀"
+                            android:textColor="#FFFFFF"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvWeatherCity"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Dhaka • Live"
+                            android:textColor="#CBD5E1"
                             android:textSize="10.5sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- মাঝখানে মাল্টি-পেজ শর্টকাট গ্রিড -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:layout_marginTop="115dp"
+                    android:layout_marginBottom="145dp"
+                    android:orientation="vertical">
+
+                    <FrameLayout
+                        android:id="@+id/homePagesContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1" />
+
+                    <TextView
+                        android:id="@+id/tvHomePageDots"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_horizontal"
+                        android:layout_marginTop="4dp"
+                        android:text="●"
+                        android:textColor="#94A3B8"
+                        android:textSize="12sp" />
+                </LinearLayout>
+                <!-- লং-প্রেস করলে এই আধুনিক এডিট বারটি আসবে -->
+                <LinearLayout
+                    android:id="@+id/homeLongPressBar"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_gravity="bottom"
+                    android:layout_marginBottom="142dp"
+                    android:background="@drawable/bg_glass_card"
+                    android:elevation="10dp"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="8dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/btnHomeAddPage"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="+ Page"
+                        android:textColor="#60A5FA"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btnHomeAddShortcut"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="+ App"
+                        android:textColor="#34D399"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btnHomeChangeWallpaper"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="Wallpaper"
+                        android:textColor="#E2E8F0"
+                        android:textSize="12sp" />
+
+                    <LinearLayout
+                        android:id="@+id/btnHomeDeletePage"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:src="@drawable/ic_delete_modern" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:text="Del"
+                            android:textColor="#F87171"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -130,7 +203,7 @@
                         android:id="@+id/homeCenterSearchBox"
                         android:layout_width="match_parent"
                         android:layout_height="44dp"
-                        android:layout_marginBottom="14dp"
+                        android:layout_marginBottom="12dp"
                         android:background="@drawable/bg_glass_pill"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
@@ -173,15 +246,14 @@
                     <LinearLayout
                         android:id="@+id/launcherDockBar"
                         android:layout_width="match_parent"
-                        android:layout_height="76dp"
+                        android:layout_height="72dp"
                         android:background="@drawable/bg_glass_card"
                         android:gravity="center"
                         android:orientation="horizontal"
-                        android:paddingHorizontal="6dp" />
+                        android:paddingHorizontal="4dp" />
                 </LinearLayout>
             </FrameLayout>
-
-            <!-- মোড ১: Mobile Browser -->
+            <!-- মোড ১: Mobile & PC Browser -->
             <LinearLayout
                 android:id="@+id/browserSection"
                 android:layout_width="match_parent"
@@ -199,22 +271,21 @@
                     android:background="@drawable/bg_glass_pill"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="12dp">
+                    android:paddingHorizontal="10dp">
 
                     <TextView
                         android:id="@+id/tvPcModeBadge"
                         android:layout_width="wrap_content"
-                        android:layout_height="20dp"
+                        android:layout_height="22dp"
                         android:layout_marginEnd="6dp"
                         android:background="@drawable/bg_glass_pill"
                         android:backgroundTint="#0EA5E9"
                         android:gravity="center"
-                        android:paddingHorizontal="6dp"
+                        android:paddingHorizontal="7dp"
                         android:text="PC"
                         android:textColor="#FFFFFF"
-                        android:textSize="9.5sp"
-                        android:textStyle="bold"
-                        android:visibility="gone" />
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tvEngineBadge"
@@ -235,15 +306,34 @@
                         android:imeOptions="actionGo"
                         android:inputType="textUri"
                         android:paddingHorizontal="8dp"
+                        android:selectAllOnFocus="true"
                         android:singleLine="true"
                         android:textColor="#F8FAFC"
                         android:textColorHint="#94A3B8"
                         android:textSize="12.5sp" />
 
                     <TextView
+                        android:id="@+id/btnBrowserClearUrl"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:gravity="center"
+                        android:text="✕"
+                        android:textColor="#94A3B8"
+                        android:textSize="12sp"
+                        android:visibility="gone" />
+
+                    <ImageView
+                        android:id="@+id/btnToggleMouseCursor"
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
+                        android:padding="4dp"
+                        android:src="@drawable/ic_mouse_cursor"
+                        android:alpha="0.45" />
+
+                    <TextView
                         android:id="@+id/btnBrowserPasteGo"
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
                         android:gravity="center"
                         android:text="⎘"
                         android:textColor="#CBD5E1"
@@ -251,8 +341,8 @@
 
                     <TextView
                         android:id="@+id/btnBrowserReload"
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
                         android:gravity="center"
                         android:text="↻"
                         android:textColor="#E2E8F0"
@@ -269,10 +359,22 @@
                     android:visibility="gone" />
 
                 <FrameLayout
-                    android:id="@+id/browserWebContainer"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_weight="1" />
+                    android:layout_weight="1">
+
+                    <FrameLayout
+                        android:id="@+id/browserWebContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent" />
+
+                    <ImageView
+                        android:id="@+id/virtualMousePointer"
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
+                        android:src="@drawable/ic_mouse_cursor"
+                        android:visibility="gone" />
+                </FrameLayout>
 
                 <LinearLayout
                     android:id="@+id/viaBrowserBottomBar"
@@ -288,8 +390,7 @@
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:padding="9dp"
-                        android:src="@android:drawable/ic_media_previous"
-                        android:tint="#E2E8F0" />
+                        android:src="@drawable/ic_nav_back" />
 
                     <ImageView
                         android:id="@+id/viaBtnForward"
@@ -297,8 +398,7 @@
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:padding="9dp"
-                        android:src="@android:drawable/ic_media_next"
-                        android:tint="#E2E8F0" />
+                        android:src="@drawable/ic_nav_forward" />
 
                     <ImageView
                         android:id="@+id/viaBtnHome"
@@ -306,8 +406,7 @@
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:padding="9dp"
-                        android:src="@android:drawable/ic_menu_compass"
-                        android:tint="#E2E8F0" />
+                        android:src="@drawable/ic_nav_home" />
 
                     <TextView
                         android:id="@+id/viaBtnTabs"
@@ -326,12 +425,10 @@
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:padding="9dp"
-                        android:src="@android:drawable/ic_menu_sort_by_size"
-                        android:tint="#E2E8F0" />
+                        android:src="@drawable/ic_nav_menu" />
                 </LinearLayout>
             </LinearLayout>
-            
-                   <!-- মোড ২: Standalone WebApps -->
+            <!-- মোড ২: Standalone WebApps -->
             <FrameLayout
                 android:id="@+id/webAppSection"
                 android:layout_width="match_parent"
@@ -342,6 +439,20 @@
                     android:id="@+id/webAppWebContainer"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/btnWebAppQuickPill"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_gravity="end|center_vertical"
+                    android:layout_marginEnd="6dp"
+                    android:alpha="0.55"
+                    android:background="@drawable/bg_glass_pill"
+                    android:gravity="center"
+                    android:text="⋮"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp"
                     android:visibility="gone" />
 
                 <ScrollView
@@ -362,32 +473,13 @@
                             android:orientation="vertical"
                             android:padding="16dp">
 
-                            <LinearLayout
-                                android:layout_width="match_parent"
+                            <TextView
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal">
-
-                                <TextView
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:text="WebApp Launcher"
-                                    android:textColor="#F8FAFC"
-                                    android:textSize="15.5sp"
-                                    android:textStyle="bold" />
-
-                                <TextView
-                                    android:id="@+id/btnWebAppWallpaper"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="28dp"
-                                    android:background="@drawable/bg_glass_pill"
-                                    android:gravity="center"
-                                    android:paddingHorizontal="10dp"
-                                    android:text="🖼 Wallpaper"
-                                    android:textColor="#E2E8F0"
-                                    android:textSize="11sp" />
-                            </LinearLayout>
+                                android:text="WebApp Launcher"
+                                android:textColor="#F8FAFC"
+                                android:textSize="15.5sp"
+                                android:textStyle="bold" />
 
                             <EditText
                                 android:id="@+id/etWebAppName"
@@ -454,7 +546,8 @@
                     android:textStyle="bold"
                     android:visibility="gone" />
             </FrameLayout>
-              <!-- মোড ৩: HTML Smart Note -->
+
+            <!-- মোড ৩: HTML Smart Note -->
             <FrameLayout
                 android:id="@+id/smartNoteSection"
                 android:layout_width="match_parent"
@@ -466,8 +559,15 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent" />
             </FrameLayout>
+            <!-- মোড ৪: Super Video Player (Full Screen) -->
+            <FrameLayout
+                android:id="@+id/videoPlayerSection"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#000000"
+                android:visibility="gone" />
 
-            <!-- মোড ৪: আসল মোবাইলের মতো Card Recents ভিউ -->
+            <!-- মোড ৫: Card Recents ভিউ -->
             <FrameLayout
                 android:id="@+id/recentsOverlaySection"
                 android:layout_width="match_parent"
@@ -522,9 +622,15 @@
                         android:textStyle="bold" />
                 </LinearLayout>
             </FrameLayout>
+
+            <!-- কপি লিংক পপ-আপ এবং রিসাইজেবল ফ্লোটিং ভিডিও উইন্ডো কন্টেইনার -->
+            <FrameLayout
+                android:id="@+id/floatingOverlayContainer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
         </FrameLayout>
 
-        <!-- একদম নিচে গ্যাপহীন ৩-বাটন সিস্টেম নেভিগেশন বার -->
+        <!-- গ্যাপহীন ৩-বাটন সিস্টেম নেভিগেশন বার -->
         <LinearLayout
             android:id="@+id/androidSystemNavBar"
             android:layout_width="match_parent"
@@ -566,7 +672,6 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- ইন-অ্যাপ Extra Dim / Brightness ওভারলে -->
     <View
         android:id="@+id/extraDimOverlay"
         android:layout_width="match_parent"
@@ -575,4 +680,3 @@
         android:clickable="false"
         android:focusable="false" />
 </FrameLayout>
-                           

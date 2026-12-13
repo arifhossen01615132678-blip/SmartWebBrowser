@@ -1,12 +1,12 @@
 package com.smart.webbrowser
 
 import android.annotation.SuppressLint
-import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.ActivityInfo
-import android.graphics.Color
+import android.graphics.*
+import android.graphics.drawable.BitmapDrawable
 import android.media.AudioManager
 import android.media.audiofx.Equalizer
 import android.net.Uri
@@ -22,14 +22,14 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.*
+import androidx.core.graphics.PathParser
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
-import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -64,13 +64,15 @@ class SmartVideoPlayer(
     private var pointAMs = -1L
     private var pointBMs = -1L
     private var seekStepSeconds = prefs.getInt("player_seek_sec", 10)
+    private var autoRotateSensor = prefs.getBoolean("player_auto_rotate", true)
+    private var autoHideNavRotate = prefs.getBoolean("player_hide_nav_rot", true)
     private var hubTabIndex = 0
     private var selectedFolder: String? = null
 
     private val uiHandler = Handler(Looper.getMainLooper())
     private var tvTimeOverlay: TextView? = null
     private var seekBarOverlay: SeekBar? = null
-    private var btnPlayPauseOverlay: TextView? = null
+    private var btnPlayPauseOverlay: ImageView? = null
     private var tvGestureBadge: TextView? = null
     private var playlistDrawerView: LinearLayout? = null
     private var isDrawerOpen = false
@@ -78,6 +80,19 @@ class SmartVideoPlayer(
     data class LocalVideo(val id: Long, val title: String, val folder: String, val uri: Uri, val durationMs: Long, val sizeBytes: Long)
     data class ExtractedStream(val title: String, val url: String, val quality: String)
     private val extractedPlaylist = mutableListOf<ExtractedStream>()
+    private fun makeVectorIcon(pathData: String, colorHex: String = "#FFFFFF", sizeDp: Int = 22): ImageView {
+        val px = (sizeDp * activity.resources.displayMetrics.density).toInt().coerceAtLeast(36)
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val scale = px / 24f
+        canvas.scale(scale, scale)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(colorHex); style = Paint.Style.FILL }
+        try { canvas.drawPath(PathParser.createPathFromPathData(pathData), paint) } catch (_: Exception) {}
+        return ImageView(activity).apply {
+            setImageDrawable(BitmapDrawable(activity.resources, bmp))
+            layoutParams = LinearLayout.LayoutParams(px, px)
+        }
+    }
 
     fun onNewClipboardLinkCopied(rawClip: String?) {
         val url = rawClip?.trim() ?: return
@@ -97,11 +112,11 @@ class SmartVideoPlayer(
             ).apply { marginEnd = 12 }
         }
         pill.addView(TextView(activity).apply {
-            text = "▶ Play"; setTextColor(Color.parseColor("#38BDF8")); textSize = 12f; setPadding(8, 4, 12, 4)
+            text = "▶ Play"; setTextColor(Color.parseColor("#FF9800")); textSize = 12f; setPadding(8, 4, 12, 4)
             setOnClickListener { floatingContainer.removeAllViews(); smartResolveAndPlay(url, false) }
         })
         pill.addView(TextView(activity).apply {
-            text = "⧉ PiP"; setTextColor(Color.parseColor("#34D399")); textSize = 12f; setPadding(8, 4, 12, 4)
+            text = "⧉ PiP"; setTextColor(Color.parseColor("#38BDF8")); textSize = 12f; setPadding(8, 4, 12, 4)
             setOnClickListener { floatingContainer.removeAllViews(); smartResolveAndPlay(url, true) }
         })
         pill.addView(TextView(activity).apply {
@@ -124,10 +139,7 @@ class SmartVideoPlayer(
             setPadding(24, 14, 24, 12)
         }
 
-        val topBar = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, 12)
-        }
+        val topBar = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 12) }
         if (selectedFolder != null) {
             topBar.addView(TextView(activity).apply {
                 text = "←"; setTextColor(Color.WHITE); textSize = 20f; setPadding(4, 4, 18, 4)
@@ -135,13 +147,13 @@ class SmartVideoPlayer(
             })
         }
         topBar.addView(TextView(activity).apply {
-            text = selectedFolder ?: (if (isBn) "স্মার্ট ভিডিও প্লেয়ার" else "Smart Video Player")
+            text = selectedFolder ?: (if (isBn) "VLC স্মার্ট ভিডিও প্লেয়ার" else "VLC Smart Player")
             setTextColor(Color.WHITE); textSize = 18.5f
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
         topBar.addView(TextView(activity).apply {
-            text = "+ Stream"; setTextColor(Color.parseColor("#38BDF8")); textSize = 13f
-            background = SmartProFeatures.makeMinimalCard("#182030", 12f); setPadding(18, 10, 18, 10)
+            text = "+ Stream"; setTextColor(Color.parseColor("#FF9800")); textSize = 13f
+            background = SmartProFeatures.makeMinimalCard("#1F1A14", 12f); setPadding(18, 10, 18, 10)
             setOnClickListener { showPremiumStreamDialog(false) }
         })
         root.addView(topBar)
@@ -150,28 +162,23 @@ class SmartVideoPlayer(
         val scroll = ScrollView(activity).apply { addView(listBox) }
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        // নিচে ৫-বাটন প্রিমিয়াম প্লেয়ার হাব বার
         val bottomHubBar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            background = SmartProFeatures.makeMinimalCard("#151922", 16f)
-            setPadding(8, 12, 8, 12)
+            background = SmartProFeatures.makeMinimalCard("#151922", 16f); setPadding(8, 12, 8, 12)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 8 }
         }
-        fun hubItem(icon: String, label: String, active: Boolean, onClick: () -> Unit) = LinearLayout(activity).apply {
+        fun hubItem(path: String, label: String, active: Boolean, onClick: () -> Unit) = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener { onClick() }
-            addView(TextView(activity).apply { text = icon; textSize = 16f; gravity = Gravity.CENTER })
-            addView(TextView(activity).apply {
-                text = label; textSize = 10.5f; gravity = Gravity.CENTER
-                setTextColor(if (active) Color.parseColor("#38BDF8") else Color.parseColor("#94A3B8"))
-            })
+            addView(makeVectorIcon(path, if (active) "#FF9800" else "#94A3B8", 20))
+            addView(TextView(activity).apply { text = label; textSize = 10.5f; gravity = Gravity.CENTER; setPadding(0, 4, 0, 0); setTextColor(if (active) Color.parseColor("#FF9800") else Color.parseColor("#94A3B8")) })
         }
-        bottomHubBar.addView(hubItem("📂", "Folders", hubTabIndex == 0 && selectedFolder == null) { selectedFolder = null; hubTabIndex = 0; openPlayerHub() })
-        bottomHubBar.addView(hubItem("🎬", "Videos", hubTabIndex == 1) { selectedFolder = null; hubTabIndex = 1; openPlayerHub() })
-        bottomHubBar.addView(hubItem("🌐", "Stream", false) { showPremiumStreamDialog(false) })
-        bottomHubBar.addView(hubItem("⏱", "Recent", false) { showRecentStreamsSheet() })
-        bottomHubBar.addView(hubItem("⚙", "Settings", false) { showSeekStepDialog() })
+        bottomHubBar.addView(hubItem("M10,4H4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2h-8l-2,-2z", "Folders", hubTabIndex == 0 && selectedFolder == null) { selectedFolder = null; hubTabIndex = 0; openPlayerHub() })
+        bottomHubBar.addView(hubItem("M18,4l2,4h-3l-2,-4h-2l2,4h-3l-2,-4H8l2,4H7L5,4H4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V4h-4z", "Videos", hubTabIndex == 1) { selectedFolder = null; hubTabIndex = 1; openPlayerHub() })
+        bottomHubBar.addView(hubItem("M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zm-1,17.93c-3.95,-0.49 -7,-3.85 -7,-7.93 0,-0.62 0.08,-1.21 0.21,-1.79L9,15v1c0,1.1 0.9,2 2,2v1.93z", "Stream", false) { showPremiumStreamDialog(false) })
+        bottomHubBar.addView(hubItem("M13,3c-4.97,0 -9,4.03 -9,9H1l3.89,3.89 0.07,0.14L9,12H6c0,-3.87 3.13,-7 7,-7s7,3.13 7,7 -3.13,7 -7,7c-1.93,0 -3.68,-0.79 -4.94,-2.06l-1.42,1.42C8.27,19.99 10.51,21 13,21c4.97,0 9,-4.03 9,-9s-4.03,-9 -9,-9z", "Recent", false) { showRecentStreamsSheet() })
+        bottomHubBar.addView(hubItem("M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94 0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61l-2.01,-1.58zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6 3.6,1.62 3.6,3.6 -1.62,3.6 -3.6,3.6z", "Settings", false) { showFullPlayerSettingsSheet() })
         root.addView(bottomHubBar)
 
         fullContainer.addView(root)
@@ -185,7 +192,6 @@ class SmartVideoPlayer(
         }
         renderVideoOrFolderList(listBox, videos)
     }
-
     private fun scanDeviceVideos(): List<LocalVideo> {
         val list = mutableListOf<LocalVideo>()
         val proj = arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media.BUCKET_DISPLAY_NAME, MediaStore.Video.Media.DURATION, MediaStore.Video.Media.SIZE)
@@ -214,7 +220,7 @@ class SmartVideoPlayer(
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 12 }
                     setOnClickListener { selectedFolder = folder; openPlayerHub() }
                 }
-                row.addView(ImageView(activity).apply { setImageResource(R.drawable.ic_video_player); layoutParams = LinearLayout.LayoutParams(64, 64) })
+                row.addView(makeVectorIcon("M10,4H4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2h-8l-2,-2z", "#FF9800", 28))
                 val info = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 0, 0, 0) }
                 info.addView(TextView(activity).apply { text = folder; setTextColor(Color.WHITE); textSize = 15f })
                 info.addView(TextView(activity).apply { text = "${items.size} videos"; setTextColor(Color.parseColor("#94A3B8")); textSize = 12f })
@@ -242,17 +248,56 @@ class SmartVideoPlayer(
                 val info = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(18, 0, 0, 0); layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
                 info.addView(TextView(activity).apply { text = vid.title; setTextColor(Color.WHITE); textSize = 13.5f; maxLines = 2 })
                 val mb = String.format(Locale.US, "%.1f MB", vid.sizeBytes / (1024.0 * 1024.0))
-                info.addView(TextView(activity).apply { text = "${formatMs(vid.durationMs)} • $mb"; setTextColor(Color.parseColor("#38BDF8")); textSize = 11.5f; setPadding(0, 4, 0, 0) })
+                info.addView(TextView(activity).apply { text = "${formatMs(vid.durationMs)} • $mb"; setTextColor(Color.parseColor("#FF9800")); textSize = 11.5f; setPadding(0, 4, 0, 0) })
                 row.addView(info); box.addView(row)
             }
         }
     }
 
-    private fun showSeekStepDialog() {
-        val steps = listOf(5, 10, 15, 30)
-        SmartProFeatures.showDarkOptionSheet(activity, "Double-Tap Seek Time", steps.map { "$it Seconds" }, steps.indexOf(seekStepSeconds)) { w ->
-            seekStepSeconds = steps[w]; prefs.edit().putInt("player_seek_sec", seekStepSeconds).apply()
+    private fun showFullPlayerSettingsSheet() {
+        val dialog = BottomSheetDialog(activity)
+        val root = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#111318")); setPadding(28, 28, 28, 34) }
+        root.addView(TextView(activity).apply { text = if (isBn) "VLC প্লেয়ার প্রো সেটিংস" else "VLC Player Pro Settings"; setTextColor(Color.WHITE); textSize = 18f; setPadding(4, 0, 0, 18) })
+
+        fun addSettingCard(title: String, sub: String, onClick: () -> Unit) {
+            val card = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL; background = SmartProFeatures.makeMinimalCard("#191D26", 14f); setPadding(24, 20, 24, 20)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 10 }
+                setOnClickListener { dialog.dismiss(); onClick() }
+            }
+            card.addView(TextView(activity).apply { text = title; setTextColor(Color.WHITE); textSize = 15f })
+            card.addView(TextView(activity).apply { text = sub; setTextColor(Color.parseColor("#FF9800")); textSize = 12.5f; setPadding(0, 4, 0, 0) })
+            root.addView(card)
         }
+
+        addSettingCard(
+            if (isBn) "অটো-রোটেট সেন্সর (ফোন কাত করলে ঘুরবে)" else "Auto-Rotate Screen Sensor",
+            if (autoRotateSensor) "ON (Sensor Auto-Rotate)" else "OFF (Manual Rotate)"
+        ) {
+            autoRotateSensor = !autoRotateSensor; prefs.edit().putBoolean("player_auto_rotate", autoRotateSensor).apply()
+            showFullPlayerSettingsSheet()
+        }
+
+        addSettingCard(
+            if (isBn) "রোটেট করলে নেভিগেশন বার অটো-হাইড" else "Auto-Hide Nav Bar on Rotate",
+            if (autoHideNavRotate) "ON (100% Fullscreen)" else "OFF"
+        ) {
+            autoHideNavRotate = !autoHideNavRotate; prefs.edit().putBoolean("player_hide_nav_rot", autoHideNavRotate).apply()
+            showFullPlayerSettingsSheet()
+        }
+
+        addSettingCard(
+            if (isBn) "ডাবল-ট্যাপ স্কিপ সেকেন্ড" else "Double-Tap Seek Duration",
+            "$seekStepSeconds Seconds"
+        ) {
+            val steps = listOf(5, 10, 15, 30)
+            SmartProFeatures.showDarkOptionSheet(activity, "Seek Step", steps.map { "$it Seconds" }, steps.indexOf(seekStepSeconds)) { w ->
+                seekStepSeconds = steps[w]; prefs.edit().putInt("player_seek_sec", seekStepSeconds).apply()
+                showFullPlayerSettingsSheet()
+            }
+        }
+
+        dialog.setContentView(root); dialog.show()
     }
 
     private fun showRecentStreamsSheet() {
@@ -271,7 +316,7 @@ class SmartVideoPlayer(
         val etUrl = EditText(activity).apply { hint = "https://..."; setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#64748B")); textSize = 13.5f; background = null; setSingleLine(true); layoutParams = LinearLayout.LayoutParams(0, 96, 1f) }
         val btnClear = TextView(activity).apply { text = "✕"; setTextColor(Color.parseColor("#F87171")); textSize = 16f; setPadding(14, 10, 14, 10); visibility = View.GONE; setOnClickListener { etUrl.setText("") } }
         val btnPaste = TextView(activity).apply {
-            text = "Paste"; setTextColor(Color.parseColor("#38BDF8")); textSize = 13f; setPadding(12, 10, 12, 10)
+            text = "Paste"; setTextColor(Color.parseColor("#FF9800")); textSize = 13f; setPadding(12, 10, 12, 10)
             setOnClickListener {
                 val cb = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cb.primaryClip?.getItemAt(0)?.text?.toString()?.trim()?.let { if (it.isNotEmpty()) etUrl.setText(it) }
@@ -286,11 +331,11 @@ class SmartVideoPlayer(
 
         val btnRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 20, 0, 0) }
         val btnFull = TextView(activity).apply {
-            text = "▶  Full Screen"; setTextColor(Color.WHITE); textSize = 13.5f; gravity = Gravity.CENTER; background = SmartProFeatures.makeMinimalCard("#2563EB", 12f); setPadding(16, 22, 16, 22)
+            text = "▶  Full Screen"; setTextColor(Color.WHITE); textSize = 13.5f; gravity = Gravity.CENTER; background = SmartProFeatures.makeMinimalCard("#FF6F00", 12f); setPadding(16, 22, 16, 22)
             setOnClickListener { val u = etUrl.text.toString().trim(); if (u.isNotEmpty()) { dialog.dismiss(); smartResolveAndPlay(u, false) } }
         }
         val btnPip = TextView(activity).apply {
-            text = "⧉  Floating PiP"; setTextColor(Color.WHITE); textSize = 13.5f; gravity = Gravity.CENTER; background = SmartProFeatures.makeMinimalCard("#059669", 12f); setPadding(16, 22, 16, 22)
+            text = "⧉  Floating PiP"; setTextColor(Color.WHITE); textSize = 13.5f; gravity = Gravity.CENTER; background = SmartProFeatures.makeMinimalCard("#2563EB", 12f); setPadding(16, 22, 16, 22)
             setOnClickListener { val u = etUrl.text.toString().trim(); if (u.isNotEmpty()) { dialog.dismiss(); smartResolveAndPlay(u, true) } }
         }
         btnRow.addView(btnFull, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 12 })
@@ -306,14 +351,13 @@ class SmartVideoPlayer(
         currentReferer = target
         extractedPlaylist.clear()
 
-        // ১. YouTube স্পেশাল এম্বেড প্লেয়ার
         val ytId = extractYouTubeId(target)
         if (ytId != null) {
-            playHybridWebEmbed("https://youtube-nocookie.com", "YouTube Video", asFloating)
+            val ytEmbed = Uri.Builder().scheme("https").authority("https://youtube-nocookie.com").appendPath("embed").appendPath(ytId).appendQueryParameter("autoplay", "1").appendQueryParameter("playsinline", "1").build().toString()
+            playHybridWebEmbed(ytEmbed, "YouTube Video", asFloating)
             return
         }
 
-        // ২. ডাইরেক্ট ভিডিও ফাইল হলে সরাসরি প্লে
         val lower = target.lowercase()
         if (lower.endsWith(".mp4") || lower.endsWith(".m3u8") || lower.endsWith(".mpd") || lower.endsWith(".mkv") ||
             lower.contains(".m3u8?") || lower.contains(".mp4?") || target.startsWith("content://") || target.startsWith("file://")) {
@@ -321,7 +365,6 @@ class SmartVideoPlayer(
             return
         }
 
-        // ৩. Facebook / MovieLinkBD / যেকোনো পেজ থেকে সব ভিডিও বের করা + Auto-Playlist
         Toast.makeText(activity, if (isBn) "পেজের সব ভিডিও স্ক্যান হচ্ছে..." else "Scanning videos from link...", Toast.LENGTH_SHORT).show()
         var firstStarted = false
         val snifferWv = WebView(activity).apply {
@@ -358,8 +401,7 @@ class SmartVideoPlayer(
                             }
                         }
                         if (extractedPlaylist.isNotEmpty() && !firstStarted) {
-                            firstStarted = true
-                            currentTitle = extractedPlaylist[0].title
+                            firstStarted = true; currentTitle = extractedPlaylist[0].title
                             startExoPlayback(extractedPlaylist[0].url, asFloating)
                         }
                     } catch (_: Exception) {}
@@ -376,8 +418,7 @@ class SmartVideoPlayer(
                             refreshPlaylistDrawerItems()
                         }
                         if (!firstStarted) {
-                            firstStarted = true
-                            currentTitle = extractedPlaylist[0].title
+                            firstStarted = true; currentTitle = extractedPlaylist[0].title
                             startExoPlayback(extractedPlaylist[0].url, asFloating)
                         }
                     }
@@ -387,22 +428,13 @@ class SmartVideoPlayer(
         }
         snifferWv.loadUrl(target)
     }
-        private fun extractYouTubeId(url: String): String? {
-        val patterns = listOf(
-            Regex("""(?:youtube\.com/watch\?v=|youtu\.be/|youtube\.com/embed/|youtube\.com/shorts/)([a-zA-Z0-9_-]{11})""")
-        )
-        for (p in patterns) {
-            val m = p.find(url)
-            if (m != null) return m.groupValues[1]
-        }
-        return null
+    private fun extractYouTubeId(url: String): String? {
+        val m = Regex("""(?:youtube\.com/watch\?v=|youtu\.be/|youtube\.com/embed/|youtube\.com/shorts/)([a-zA-Z0-9_-]{11})""").find(url)
+        return m?.groupValues?.get(1)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun playHybridWebEmbed(urlToLoad: String, title: String, asFloating: Boolean) {
-        val ytId = extractYouTubeId(currentReferer)
-        val finalUrl = if (ytId != null) "https://" + "https://youtube-nocookie.com" else urlToLoad
-
+    private fun playHybridWebEmbed(finalUrl: String, title: String, asFloating: Boolean) {
         exoPlayer?.release(); exoPlayer = null
         isFloatingMode = asFloating
         fullContainer.removeAllViews(); floatingContainer.removeAllViews()
@@ -447,10 +479,11 @@ class SmartVideoPlayer(
 
         val headers = mutableMapOf("User-Agent" to SmartProFeatures.WINDOWS_11_UA)
         if (currentReferer.startsWith("http")) headers["Referer"] = currentReferer
-        val dataSourceFactory = DefaultHttpDataSource.Factory()
+        val httpFactory = DefaultHttpDataSource.Factory()
             .setUserAgent(SmartProFeatures.WINDOWS_11_UA)
             .setDefaultRequestProperties(headers)
             .setAllowCrossProtocolRedirects(true)
+        val dataSourceFactory = DefaultDataSource.Factory(activity, httpFactory)
 
         exoPlayer = ExoPlayer.Builder(activity)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
@@ -472,11 +505,13 @@ class SmartVideoPlayer(
         if (enable) {
             controller.hide(WindowInsetsCompat.Type.systemBars())
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            activity.findViewById<View>(R.id.androidSystemNavBar)?.visibility = View.GONE
+            if (autoHideNavRotate) activity.findViewById<View>(R.id.androidSystemNavBar)?.visibility = View.GONE
+            if (autoRotateSensor) activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
         } else {
             controller.show(WindowInsetsCompat.Type.systemBars())
             activity.findViewById<View>(R.id.androidSystemNavBar)?.visibility = View.VISIBLE
-            if (isLandscape) { isLandscape = false; activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+            isLandscape = false
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
 
@@ -505,13 +540,11 @@ class SmartVideoPlayer(
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
         }
 
-        val overlay = buildModernControls(wrapper, asFloating)
+        val overlay = buildVlcModernControls(wrapper, asFloating)
         wrapper.addView(overlay)
         wrapper.addView(tvGestureBadge)
 
-        if (!asFloating && extractedPlaylist.size > 1) {
-            buildAutoSlidePlaylistDrawer(wrapper)
-        }
+        if (!asFloating && extractedPlaylist.size > 1) buildAutoSlidePlaylistDrawer(wrapper)
 
         if (asFloating) {
             var dX = 0f; var dY = 0f
@@ -536,30 +569,18 @@ class SmartVideoPlayer(
 
     private fun buildAutoSlidePlaylistDrawer(wrapper: FrameLayout) {
         playlistDrawerView = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            background = SmartProFeatures.makeMinimalCard("#E612151E", 14f)
-            setPadding(16, 16, 16, 16)
+            orientation = LinearLayout.VERTICAL; background = SmartProFeatures.makeMinimalCard("#E612151E", 14f); setPadding(16, 16, 16, 16)
             layoutParams = FrameLayout.LayoutParams(340, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END).apply { setMargins(0, 70, 12, 70) }
         }
         refreshPlaylistDrawerItems()
         wrapper.addView(playlistDrawerView)
         isDrawerOpen = true
+        uiHandler.postDelayed({ playlistDrawerView?.animate()?.translationX(380f)?.setDuration(320)?.start(); isDrawerOpen = false }, 3000)
 
-        // ৩ সেকেন্ড পর স্মুথভাবে ডানপাশে স্লাইড হয়ে লুকিয়ে যাবে
-        uiHandler.postDelayed({
-            playlistDrawerView?.animate()?.translationX(380f)?.setDuration(320)?.start()
-            isDrawerOpen = false
-        }, 3000)
-
-        // ডানপাশে ছোট্ট Playlist বাটন (ক্লিক করলে আবার লিস্ট স্লাইড হয়ে আসবে)
         val toggleBtn = TextView(activity).apply {
-            text = "◫"; setTextColor(Color.WHITE); textSize = 18f
-            background = SmartProFeatures.makeMinimalCard("#CC2563EB", 14f); setPadding(18, 12, 18, 12)
+            text = "◫"; setTextColor(Color.WHITE); textSize = 18f; background = SmartProFeatures.makeMinimalCard("#CCFF6F00", 14f); setPadding(18, 12, 18, 12)
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = 8 }
-            setOnClickListener {
-                isDrawerOpen = !isDrawerOpen
-                playlistDrawerView?.animate()?.translationX(if (isDrawerOpen) 0f else 380f)?.setDuration(280)?.start()
-            }
+            setOnClickListener { isDrawerOpen = !isDrawerOpen; playlistDrawerView?.animate()?.translationX(if (isDrawerOpen) 0f else 380f)?.setDuration(280)?.start() }
         }
         wrapper.addView(toggleBtn)
     }
@@ -571,16 +592,11 @@ class SmartVideoPlayer(
         val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         extractedPlaylist.forEach { item ->
             val card = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                background = SmartProFeatures.makeMinimalCard(if (item.url == currentVideoUrl) "#1E3A8A" else "#1C212E", 10f)
-                setPadding(14, 12, 14, 12)
+                orientation = LinearLayout.VERTICAL; background = SmartProFeatures.makeMinimalCard(if (item.url == currentVideoUrl) "#431407" else "#1C212E", 10f); setPadding(14, 12, 14, 12)
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 10 }
-                setOnClickListener {
-                    currentTitle = item.title
-                    startExoPlayback(item.url, isFloatingMode)
-                }
+                setOnClickListener { currentTitle = item.title; startExoPlayback(item.url, isFloatingMode) }
             }
-            card.addView(TextView(activity).apply { text = "▶  ${item.quality}"; setTextColor(Color.parseColor("#38BDF8")); textSize = 11f })
+            card.addView(TextView(activity).apply { text = "▶  ${item.quality}"; setTextColor(Color.parseColor("#FF9800")); textSize = 11f })
             card.addView(TextView(activity).apply { text = item.title; setTextColor(Color.WHITE); textSize = 12.5f; maxLines = 1; setPadding(0, 4, 0, 0) })
             list.addView(card)
         }
@@ -593,9 +609,7 @@ class SmartVideoPlayer(
         var startX = 0f; var startY = 0f
 
         val detector = GestureDetector(activity, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                overlay.visibility = if (overlay.visibility == View.VISIBLE) View.GONE else View.VISIBLE; return true
-            }
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean { overlay.visibility = if (overlay.visibility == View.VISIBLE) View.GONE else View.VISIBLE; return true }
             override fun onDoubleTap(e: MotionEvent): Boolean {
                 if (isTouchLocked) return true
                 val p = exoPlayer ?: return true
@@ -621,12 +635,12 @@ class SmartVideoPlayer(
                             val curB = if (lp.screenBrightness < 0) 0.5f else lp.screenBrightness
                             val nextB = (curB + delta * 0.15f).coerceIn(0.05f, 1.0f)
                             lp.screenBrightness = nextB; activity.window.attributes = lp
-                            showGestureFeedback("☀ Brightness: ${(nextB * 100).toInt()}%")
+                            showGestureFeedback("Brightness: ${(nextB * 100).toInt()}%")
                         } else {
                             val curV = audioMgr.getStreamVolume(AudioManager.STREAM_MUSIC)
                             val nextV = (curV + if (dy > 0) 1 else -1).coerceIn(0, maxVol)
                             audioMgr.setStreamVolume(AudioManager.STREAM_MUSIC, nextV, 0)
-                            showGestureFeedback("🔊 Volume: ${(nextV * 100) / maxVol.coerceAtLeast(1)}%")
+                            showGestureFeedback("Volume: ${(nextV * 100) / maxVol.coerceAtLeast(1)}%")
                         }
                         startY = ev.y
                     }
@@ -642,7 +656,7 @@ class SmartVideoPlayer(
     }
     private val hideGestureRunnable = Runnable { tvGestureBadge?.visibility = View.GONE }
 
-    private fun buildModernControls(wrapper: FrameLayout, asFloating: Boolean): LinearLayout {
+    private fun buildVlcModernControls(wrapper: FrameLayout, asFloating: Boolean): LinearLayout {
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#66000000"))
             setPadding(if (asFloating) 14 else 28, if (asFloating) 10 else 20, if (asFloating) 14 else 28, if (asFloating) 10 else 20)
@@ -650,31 +664,46 @@ class SmartVideoPlayer(
         }
         val topBar = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         topBar.addView(TextView(activity).apply {
-            text = if (asFloating) "⤢" else "←"; setTextColor(Color.WHITE); textSize = if (asFloating) 16f else 21f; setPadding(6, 4, 14, 4)
+            text = if (asFloating) "⤢" else "←"; setTextColor(Color.WHITE); textSize = if (asFloating) 16f else 21f; setPadding(6, 4, 16, 4)
             setOnClickListener { if (asFloating) attachPlayerUi(false) else stopPlaybackAndReturnToHub() }
         })
-        topBar.addView(TextView(activity).apply { text = currentTitle; setTextColor(Color.WHITE); textSize = if (asFloating) 11f else 14.5f; maxLines = 1; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
+        topBar.addView(TextView(activity).apply { text = currentTitle; setTextColor(Color.WHITE); textSize = if (asFloating) 11f else 15f; maxLines = 1; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
         if (!asFloating) {
-            topBar.addView(TextView(activity).apply { text = "🔒"; setTextColor(Color.WHITE); textSize = 15f; setPadding(12, 4, 12, 4); setOnClickListener { isTouchLocked = !isTouchLocked; Toast.makeText(activity, if (isTouchLocked) "Locked" else "Unlocked", Toast.LENGTH_SHORT).show() } })
-            topBar.addView(TextView(activity).apply { text = "⟳"; setTextColor(Color.parseColor("#38BDF8")); textSize = 19f; setPadding(12, 4, 12, 4); setOnClickListener { isLandscape = !isLandscape; activity.requestedOrientation = if (isLandscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT } })
-            topBar.addView(TextView(activity).apply { text = "⧉"; setTextColor(Color.parseColor("#34D399")); textSize = 17f; setPadding(12, 4, 12, 4); setOnClickListener { attachPlayerUi(true) } })
+            val btnLock = makeVectorIcon("M18,8h-1V6c0,-2.76 -2.24,-5 -5,-5S7,3.24 7,6v2H6c-1.1,0 -2,0.9 -2,2v10c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V10c0,-1.1 -0.9,-2 -2,-2zM12,17c-1.1,0 -2,-0.9 -2,-2s0.9,-2 2,-2 2,0.9 2,2 -0.9,2 -2,2z", "#FFFFFF", 20).apply {
+                setPadding(12, 6, 12, 6); setOnClickListener { isTouchLocked = !isTouchLocked; Toast.makeText(activity, if (isTouchLocked) "Locked" else "Unlocked", Toast.LENGTH_SHORT).show() }
+            }
+            val btnRot = makeVectorIcon("M16.48,2.52c3.27,1.55 5.61,4.72 5.97,8.48h1.5C23.44,4.84 18.29,0 12,0l-0.66,0.03 3.81,3.81 1.33,-1.32zM7.52,21.48C4.25,19.94 1.91,16.76 1.55,13H0.05C0.56,19.16 5.71,24 12,24l0.66,-0.03 -3.81,-3.81 -1.33,1.32z", "#FF9800", 20).apply {
+                setPadding(12, 6, 12, 6); setOnClickListener { isLandscape = !isLandscape; activity.requestedOrientation = if (isLandscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+            }
+            val btnPip = makeVectorIcon("M19,11h-8v6h8v-6zM23,19V4.98C23,3.88 22.1,3 21,3H3c-1.1,0 -2,0.88 -2,1.98V19c0,1.1 0.9,2 2,2h18c1.1,0 2,-0.9 2,-2zM21,19.02H3V4.97h18v14.05z", "#38BDF8", 20).apply {
+                setPadding(12, 6, 12, 6); setOnClickListener { attachPlayerUi(true) }
+            }
+            topBar.addView(btnLock); topBar.addView(btnRot); topBar.addView(btnPip)
         } else {
             topBar.addView(TextView(activity).apply { text = "✕"; setTextColor(Color.parseColor("#F87171")); textSize = 15f; setPadding(12, 4, 6, 4); setOnClickListener { releasePlayer() } })
         }
-        topBar.addView(TextView(activity).apply { text = "⋮"; setTextColor(Color.WHITE); textSize = if (asFloating) 17f else 21f; setPadding(12, 4, 4, 4); setOnClickListener { showVlcStyleMenu(wrapper, asFloating) } })
+        topBar.addView(TextView(activity).apply { text = "⋮"; setTextColor(Color.WHITE); textSize = if (asFloating) 17f else 22f; setPadding(14, 4, 6, 4); setOnClickListener { showVlcStyleMenu(wrapper, asFloating) } })
         root.addView(topBar)
 
         val mid = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f) }
-        mid.addView(TextView(activity).apply { text = "↺ ${seekStepSeconds}s"; setTextColor(Color.WHITE); textSize = if (asFloating) 11f else 14f; setPadding(18, 10, 18, 10); setOnClickListener { exoPlayer?.let { it.seekTo((it.currentPosition - seekStepSeconds * 1000L).coerceAtLeast(0)) } } })
-        btnPlayPauseOverlay = TextView(activity).apply { text = "❚❚"; setTextColor(Color.WHITE); textSize = if (asFloating) 19f else 28f; setPadding(26, 10, 26, 10); setOnClickListener { exoPlayer?.let { if (it.isPlaying) { it.pause(); text = "▶" } else { it.play(); text = "❚❚" } } } }
-        mid.addView(btnPlayPauseOverlay)
-        mid.addView(TextView(activity).apply { text = "${seekStepSeconds}s ↻"; setTextColor(Color.WHITE); textSize = if (asFloating) 11f else 14f; setPadding(18, 10, 18, 10); setOnClickListener { exoPlayer?.let { it.seekTo(it.currentPosition + seekStepSeconds * 1000L) } } })
+        val btnRew = makeVectorIcon("M11,18V6l-8.5,6 8.5,6zm0.5,-6l8.5,6V6l-8.5,6z", "#FFFFFF", 28).apply {
+            setPadding(20, 12, 20, 12); setOnClickListener { exoPlayer?.let { it.seekTo((it.currentPosition - seekStepSeconds * 1000L).coerceAtLeast(0)) } }
+        }
+        btnPlayPauseOverlay = makeVectorIcon("M6,19h4V5H6v14zm8,-14v14h4V5h-4z", "#FF9800", 38).apply {
+            setPadding(28, 12, 28, 12); setOnClickListener { exoPlayer?.let { if (it.isPlaying) it.pause() else it.play() } }
+        }
+        val btnFwd = makeVectorIcon("M4,18l8.5,-6L4,6v12zm9,-12v12l8.5,-6L13,6z", "#FFFFFF", 28).apply {
+            setPadding(20, 12, 20, 12); setOnClickListener { exoPlayer?.let { it.seekTo(it.currentPosition + seekStepSeconds * 1000L) } }
+        }
+        mid.addView(btnRew); mid.addView(btnPlayPauseOverlay); mid.addView(btnFwd)
         root.addView(mid)
 
         val bottom = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        tvTimeOverlay = TextView(activity).apply { text = "00:00 / 00:00"; setTextColor(Color.parseColor("#FF9800")); textSize = if (asFloating) 10f else 12f }
+        tvTimeOverlay = TextView(activity).apply { text = "00:00 / 00:00"; setTextColor(Color.parseColor("#FF9800")); textSize = if (asFloating) 10f else 12.5f }
         seekBarOverlay = SeekBar(activity).apply {
             max = 1000
+            progressDrawable.setColorFilter(Color.parseColor("#FF9800"), PorterDuff.Mode.SRC_IN)
+            thumb.setColorFilter(Color.parseColor("#FF9800"), PorterDuff.Mode.SRC_IN)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) { if (fromUser) exoPlayer?.duration?.takeIf { it > 0 }?.let { exoPlayer?.seekTo((it * p) / 1000L) } }
                 override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -687,11 +716,11 @@ class SmartVideoPlayer(
     }
     private fun showVlcStyleMenu(wrapper: FrameLayout, asFloating: Boolean) {
         val opts = listOf(
-            "🔒 Lock Screen", "🌙 Sleep Timer", "⏩ Playback Speed (${currentSpeed}x)", "⏱ Jump to Time",
-            "🎚 Equalizer (Bass Boost)", "🎧 Play as Audio", "⧉ Pop-Up Player", "🔁 Repeat Mode",
-            "🅰🅱 A-B Repeat Loop", "ℹ️ Video Information", "⚙️ Control Settings (${seekStepSeconds}s)"
+            "Lock Screen", "Sleep Timer", "Playback Speed (${currentSpeed}x)", "Jump to Time",
+            "Equalizer (Bass Boost)", "Play as Audio", "Pop-Up Player", "Aspect Ratio / Crop",
+            "Repeat Mode", "A-B Repeat Loop", "Video Information", "Player Settings"
         )
-        SmartProFeatures.showDarkOptionSheet(activity, "VLC Pro Controls", opts, -1) { idx ->
+        SmartProFeatures.showDarkOptionSheet(activity, "VLC Pro Menu", opts, -1) { idx ->
             when (idx) {
                 0 -> isTouchLocked = true
                 1 -> SmartProFeatures.showDarkOptionSheet(activity, "Sleep Timer", listOf("Off", "10 Minutes", "20 Minutes", "30 Minutes", "60 Minutes"), -1) { w ->
@@ -710,31 +739,31 @@ class SmartVideoPlayer(
                 4 -> {
                     try {
                         val sid = exoPlayer?.audioSessionId ?: 0
-                        if (sid > 0) {
-                            equalizer?.release()
-                            equalizer = Equalizer(0, sid).apply { enabled = true; setBandLevel(0, 800) }
-                            Toast.makeText(activity, "Bass Boost Equalizer ON", Toast.LENGTH_SHORT).show()
-                        }
+                        if (sid > 0) { equalizer?.release(); equalizer = Equalizer(0, sid).apply { enabled = true; setBandLevel(0, 800) }; Toast.makeText(activity, "Bass Boost Equalizer ON", Toast.LENGTH_SHORT).show() }
                     } catch (_: Exception) {}
                 }
                 5 -> { fullContainer.removeAllViews(); floatingContainer.removeAllViews(); setImmersiveFullscreen(false); resetWindowBrightness(); onExitFullMode() }
                 6 -> attachPlayerUi(true)
                 7 -> {
+                    val modes = listOf(AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_FILL, AspectRatioFrameLayout.RESIZE_MODE_ZOOM)
+                    resizeModeIdx = (resizeModeIdx + 1) % modes.size; playerView?.resizeMode = modes[resizeModeIdx]
+                }
+                8 -> {
                     repeatModeIdx = (repeatModeIdx + 1) % 2
                     exoPlayer?.repeatMode = if (repeatModeIdx == 1) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                     Toast.makeText(activity, if (repeatModeIdx == 1) "Repeat One ON" else "Repeat OFF", Toast.LENGTH_SHORT).show()
                 }
-                8 -> {
+                9 -> {
                     val pos = exoPlayer?.currentPosition ?: 0L
                     if (pointAMs < 0) { pointAMs = pos; Toast.makeText(activity, "Point A Set", Toast.LENGTH_SHORT).show() }
                     else if (pointBMs < 0) { pointBMs = pos; Toast.makeText(activity, "Point B Set (Looping)", Toast.LENGTH_SHORT).show() }
                     else { pointAMs = -1L; pointBMs = -1L; Toast.makeText(activity, "A-B Loop Cleared", Toast.LENGTH_SHORT).show() }
                 }
-                9 -> {
+                10 -> {
                     val f = exoPlayer?.videoFormat
                     android.app.AlertDialog.Builder(activity).setTitle("Video Info").setMessage("Title: $currentTitle\nResolution: ${f?.width ?: 0}x${f?.height ?: 0}\nURL: $currentVideoUrl").setPositiveButton("OK", null).show()
                 }
-                10 -> showSeekStepDialog()
+                11 -> showFullPlayerSettingsSheet()
             }
         }
     }
@@ -748,7 +777,6 @@ class SmartVideoPlayer(
                     if (pointAMs >= 0 && pointBMs > pointAMs && pos >= pointBMs) p.seekTo(pointAMs)
                     if (dur > 0) { seekBarOverlay?.progress = ((pos * 1000L) / dur).toInt(); tvTimeOverlay?.text = "${formatMs(pos)} / ${formatMs(dur)}" }
                     else tvTimeOverlay?.text = "${formatMs(pos)} / LIVE"
-                    btnPlayPauseOverlay?.text = if (p.isPlaying) "❚❚" else "▶"
                 }
                 uiHandler.postDelayed(this, 600)
             }

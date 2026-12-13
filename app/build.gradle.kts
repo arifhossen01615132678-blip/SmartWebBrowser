@@ -11,8 +11,8 @@ android {
         applicationId = "com.smart.webbrowser"
         minSdk = 24
         targetSdk = 35
-        versionCode = 5
-        versionName = "5.0"
+        versionCode = 6
+        versionName = "6.0"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
@@ -43,16 +43,7 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.webkit:webkit:1.11.0")
     implementation("androidx.biometric:biometric:1.1.0")
-    implementation("androidx.media3:media3-exoplayer:1.4.1")
-    implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
-    implementation("androidx.media3:media3-exoplayer-dash:1.4.1")
-    implementation("androidx.media3:media3-ui:1.4.1")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
-    implementation("androidx.media3:media3-datasource-okhttp:1.4.1")
-        implementation("io.github.anilbeesetti:nextlib-media3ext:1.7.1-0.9.0")
-    implementation("io.github.anilbeesetti:nextlib-mediainfo:1.7.1-0.9.0")
-
-
 }

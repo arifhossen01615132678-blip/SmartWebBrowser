@@ -925,9 +925,11 @@ class MainActivity : AppCompatActivity() {
                 true
             }
 
-            val detectedPageVideos = mutableListOf<String>()
+                        val detectedPageVideos = mutableListOf<String>()
+            var currentLoadedPageUrl = ""
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    currentLoadedPageUrl = url ?: ""
                     detectedPageVideos.clear()
                     if (!isWebApp) {
                         btnBrowserReload.text = "✕"; btnBrowserReload.setTextColor(Color.parseColor("#F87171"))
@@ -943,19 +945,20 @@ class MainActivity : AppCompatActivity() {
                     val reqUrl = request?.url?.toString() ?: return super.shouldInterceptRequest(view, request)
                     if (SmartProFeatures.shouldBlockAd(request?.url?.host)) return SmartProFeatures.emptyResponse()
                     val l = reqUrl.lowercase()
-                    val pageHost = view?.url?.lowercase() ?: ""
+                    val pageHost = currentLoadedPageUrl.lowercase()
                     if (!pageHost.contains("facebook.com") && !pageHost.contains("fb.com") &&
                         (l.contains(".m3u8") || l.contains(".mpd") || l.contains(".mp4")) && !l.contains("bytestart=")) {
                         runOnUiThread {
                             if (!detectedPageVideos.contains(reqUrl)) {
                                 detectedPageVideos.add(reqUrl)
-                                showSoulSnifferFloatingButton(view?.url ?: "", detectedPageVideos.toList())
+                                showSoulSnifferFloatingButton(currentLoadedPageUrl, detectedPageVideos.toList())
                             }
                         }
                     }
                     return super.shouldInterceptRequest(view, request)
                 }
                 override fun onPageFinished(view: WebView?, url: String?) {
+                    if (url != null) currentLoadedPageUrl = url
                     val pcMode = isWindowsPc || SmartProFeatures.isDesktopMode
                     SmartProFeatures.injectSmartWebScripts(view, isWebApp, pcMode, lastSmartCopiedText)
                     if (!isWebApp && url != null) {
@@ -968,6 +971,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean = true
             }
+
 
 
             webChromeClient = object : WebChromeClient() {

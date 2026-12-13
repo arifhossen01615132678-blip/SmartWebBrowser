@@ -1,13 +1,11 @@
 package com.smart.webbrowser
 
-import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.*
 import android.content.pm.ActivityInfo
-import android.content.pm.PackageManager
 import android.graphics.*
+import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import android.os.*
 import android.view.*
@@ -17,11 +15,10 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
+import androidx.core.graphics.PathParser
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -31,29 +28,24 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 class MainActivity : AppCompatActivity() {
-
     private val prefs by lazy { getSharedPreferences("smartweb_pro_prefs", Context.MODE_PRIVATE) }
-    private var currentMode = 0 // 0 = WebApp Hub, 1 = Smart Note
+    private var currentMode = 0
     private var isBn = true
     private var lastBackPressTime = 0L
     private val clockHandler = Handler(Looper.getMainLooper())
-    private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
     private var customVideoView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
-    data class WebAppItem(val name: String, val url: String, val webView: WebView, var isDesktop: Boolean)
+    data class WebAppItem(val name: String, val url: String, val webView: WebView, var isDesktop: Boolean, var pinned: Boolean = false)
     private val activeWebApps = mutableListOf<WebAppItem>()
     private var currentWebAppIndex = -1
-
     private lateinit var bgWallpaper: ImageView
     private lateinit var themeTintOverlay: View
     private lateinit var webAppSection: FrameLayout
     private lateinit var webAppWebContainer: FrameLayout
-    private lateinit var webAppCreatorView: ScrollView
+    private lateinit var webAppCreatorView: LinearLayout
     private lateinit var tvMinimalClock: TextView
     private lateinit var tvMinimalDate: TextView
-    private lateinit var btnQuick1111Vpn: TextView
-    private lateinit var savedWebAppsGrid: GridLayout
     private lateinit var smartNoteSection: FrameLayout
     private lateinit var smartNoteWebView: WebView
     private lateinit var fullscreenVideoContainer: FrameLayout
@@ -61,45 +53,20 @@ class MainActivity : AppCompatActivity() {
     private lateinit var virtualMousePointer: ImageView
     private lateinit var androidSystemNavBar: LinearLayout
     private lateinit var navCornerOrb: TextView
-    private val pickWallpaperLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) saveImageLocally(uri, "pro_wall.jpg")?.let { applyThemeAndWallpaper() }
-    }
+    private var selectionBar: LinearLayout? = null
 
-    private val webFileChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        val uris = if (res.resultCode == Activity.RESULT_OK && res.data != null) {
-            val d = res.data!!
-            if (d.clipData != null) Array(d.clipData!!.itemCount) { i -> d.clipData!!.getItemAt(i).uri }
-            else if (d.data != null) arrayOf(d.data!!) else null
-        } else null
-        fileUploadCallback?.onReceiveValue(uris)
-        fileUploadCallback = null
+    private val pickWallpaperLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            contentResolver.openInputStream(uri)?.use { i -> FileOutputStream(File(filesDir, "pro_wall.jpg")).use { o -> i.copyTo(o) } }
+            applyThemeAndWallpaper()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
-
         isBn = prefs.getString("lang", "bn") == "bn"
         SmartProFeatures.currentThemeIndex = prefs.getInt("theme_idx", 0)
-        SmartProFeatures.appFontStyleIndex = prefs.getInt("app_font_style", 0)
-        SmartProFeatures.isAppLockEnabled = prefs.getBoolean("app_lock", false)
-
-        bindViews()
-        setupGaplessStatusBarInsets()
-        applyThemeAndWallpaper()
-        startMinimalEnglishClock()
-        setupWebAppLauncher()
-        setupHtmlSmartNote()
-        setupTrackpadAndMenuNav()
-        setupBackHandler()
-        requestRuntimeMediaPermissions()
-
-        if (SmartProFeatures.isAppLockEnabled) {
-            SmartProFeatures.authenticateAppLock(this, isBn) { switchMode(0) }
-        } else switchMode(0)
-    }
-
-    private fun bindViews() {
         bgWallpaper = findViewById(R.id.bgWallpaper)
         themeTintOverlay = findViewById(R.id.themeTintOverlay)
         webAppSection = findViewById(R.id.webAppSection)
@@ -107,8 +74,6 @@ class MainActivity : AppCompatActivity() {
         webAppCreatorView = findViewById(R.id.webAppCreatorView)
         tvMinimalClock = findViewById(R.id.tvMinimalClock)
         tvMinimalDate = findViewById(R.id.tvMinimalDate)
-        btnQuick1111Vpn = findViewById(R.id.btnQuick1111Vpn)
-        savedWebAppsGrid = findViewById(R.id.savedWebAppsGrid)
         smartNoteSection = findViewById(R.id.smartNoteSection)
         smartNoteWebView = findViewById(R.id.smartNoteWebView)
         fullscreenVideoContainer = findViewById(R.id.fullscreenVideoContainer)
@@ -116,9 +81,17 @@ class MainActivity : AppCompatActivity() {
         virtualMousePointer = findViewById(R.id.virtualMousePointer)
         androidSystemNavBar = findViewById(R.id.androidSystemNavBar)
         navCornerOrb = findViewById(R.id.navCornerOrb)
-    }
 
-    private fun setupGaplessStatusBarInsets() {
+        setupGaplessInsets()
+        applyThemeAndWallpaper()
+        startMinimalClock()
+        setupWebAppLauncher()
+        setupHtmlSmartNote()
+        setupVectorNavAndTrackpad()
+        setupBackHandler()
+        SmartProFeatures.requireSpecialCodeOnLaunch(this, isBn) { switchMode(0) }
+    }
+    private fun setupGaplessInsets() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
@@ -127,14 +100,14 @@ class MainActivity : AppCompatActivity() {
             val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             webAppSection.setPadding(0, sysBars.top, 0, 0)
             smartNoteSection.setPadding(0, sysBars.top, 0, 0)
-            androidSystemNavBar.layoutParams.height = (38 * resources.displayMetrics.density).toInt() + sysBars.bottom
+            androidSystemNavBar.layoutParams.height = (40 * resources.displayMetrics.density).toInt() + sysBars.bottom
             androidSystemNavBar.setPadding(0, 0, 0, sysBars.bottom)
             insets
         }
     }
 
-    private fun startMinimalEnglishClock() {
-        val ticker = object : Runnable {
+    private fun startMinimalClock() {
+        val tick = object : Runnable {
             override fun run() {
                 val now = Date()
                 tvMinimalClock.text = SimpleDateFormat("hh:mm", Locale.US).format(now)
@@ -142,11 +115,12 @@ class MainActivity : AppCompatActivity() {
                 clockHandler.postDelayed(this, 10000)
             }
         }
-        clockHandler.post(ticker)
+        clockHandler.post(tick)
     }
-    private fun setupWebAppLauncher() {
-        btnQuick1111Vpn.setOnClickListener { SmartVpnHelper.toggle1111VpnInvisible(this, isBn) }
 
+    private fun setupWebAppLauncher() {
+        findViewById<TextView>(R.id.btnQuick1111Vpn).setOnClickListener { SmartVpnHelper.toggle1111VpnInvisible(this, isBn) }
+        findViewById<TextView>(R.id.btnSavedAppsFolder).setOnClickListener { showSavedAppsFolderSheet() }
         findViewById<Button>(R.id.btnLaunchWebApp).setOnClickListener {
             var url = findViewById<EditText>(R.id.etWebAppUrl).text.toString().trim()
             if (url.isEmpty()) return@setOnClickListener
@@ -157,91 +131,74 @@ class MainActivity : AppCompatActivity() {
             findViewById<EditText>(R.id.etWebAppUrl).setText("")
             openWebAppInTab(name, url, SmartProFeatures.isDesktopMode, false)
         }
-        renderSavedWebApps()
+    }
+
+    private fun saveWebAppRecord(name: String, url: String) {
+        val arr = JSONArray(prefs.getString("pro_webapps", "[]"))
+        for (i in 0 until arr.length()) if (arr.getJSONObject(i).getString("url") == url) return
+        arr.put(JSONObject().put("name", name).put("url", url).put("pinned", false))
+        prefs.edit().putString("pro_webapps", arr.toString()).apply()
+    }
+    private fun showSavedAppsFolderSheet() {
+        val raw = JSONArray(prefs.getString("pro_webapps", "[]"))
+        val items = MutableList(raw.length()) { i -> raw.getJSONObject(i) }
+        items.sortByDescending { it.optBoolean("pinned", false) }
+        val labels = items.map { (if (it.optBoolean("pinned", false)) "[PIN] " else "") + it.getString("name") }
+        if (labels.isEmpty()) { Toast.makeText(this, "No saved apps yet", Toast.LENGTH_SHORT).show(); return }
+        SmartProFeatures.showDarkOptionSheet(this, "Saved Apps Folder", labels, -1) { idx ->
+            val obj = items[idx]
+            val n = obj.getString("name"); val u = obj.getString("url"); val p = obj.optBoolean("pinned", false)
+            val actions = listOf("Open App", "Open 2nd Account (Clone)", if (p) "Unpin App" else "Pin App to Top", "Remove App")
+            SmartProFeatures.showDarkOptionSheet(this, n, actions, -1) { a ->
+                when (a) {
+                    0 -> openWebAppInTab(n, u, SmartProFeatures.isDesktopMode, false)
+                    1 -> openWebAppInTab("$n (2)", u, false, true)
+                    2 -> {
+                        obj.put("pinned", !p)
+                        val next = JSONArray(); items.forEach { next.put(it) }
+                        prefs.edit().putString("pro_webapps", next.toString()).apply()
+                    }
+                    3 -> {
+                        items.removeAt(idx)
+                        val next = JSONArray(); items.forEach { next.put(it) }
+                        prefs.edit().putString("pro_webapps", next.toString()).apply()
+                    }
+                }
+            }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun createStandaloneWebView(incognito: Boolean, isDesktop: Boolean): WebView {
-        return WebView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            setLayerType(View.LAYER_TYPE_HARDWARE, null)
-            settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = !incognito
-                databaseEnabled = !incognito
-                useWideViewPort = true
-                loadWithOverviewMode = true
-                mediaPlaybackRequiresUserGesture = false
-                setSupportZoom(true)
-                builtInZoomControls = true
-                displayZoomControls = false
-                allowFileAccess = true
-                allowContentAccess = true
-                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                if (isDesktop) userAgentString = SmartProFeatures.WINDOWS_11_UA
+    private fun createStandaloneWebView(incognito: Boolean, isDesktop: Boolean): WebView = WebView(this).apply {
+        layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        settings.apply {
+            javaScriptEnabled = true; domStorageEnabled = !incognito; databaseEnabled = !incognito
+            useWideViewPort = true; loadWithOverviewMode = true; mediaPlaybackRequiresUserGesture = false
+            setSupportZoom(true); builtInZoomControls = true; displayZoomControls = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            if (isDesktop) userAgentString = SmartProFeatures.WINDOWS_11_UA
+        }
+        setDownloadListener { url, _, cd, mime, _ -> SmartDownloadManager.startInAppDownload(this@MainActivity, isBn, url, cd, mime) }
+        webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? =
+                if (SmartProFeatures.shouldBlockAd(request?.url?.host)) SmartProFeatures.emptyResponse() else super.shouldInterceptRequest(view, request)
+            override fun onPageFinished(view: WebView?, url: String?) = SmartProFeatures.injectSmartWebScripts(view, true, isDesktop, "")
+        }
+        webChromeClient = object : WebChromeClient() {
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (customVideoView != null) { callback?.onCustomViewHidden(); return }
+                customVideoView = view; customViewCallback = callback
+                fullscreenVideoContainer.removeAllViews(); fullscreenVideoContainer.addView(view)
+                fullscreenVideoContainer.visibility = View.VISIBLE; androidSystemNavBar.visibility = View.GONE
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
             }
-            CookieManager.getInstance().setAcceptCookie(!incognito)
-            setDownloadListener { url, _, cd, mime, _ -> SmartDownloadManager.startInAppDownload(this@MainActivity, isBn, url, cd, mime) }
-
-            setOnLongClickListener {
-                val res = hitTestResult
-                val url = res.extra ?: return@setOnLongClickListener false
-                val isImg = res.type == WebView.HitTestResult.IMAGE_TYPE || res.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
-                SmartProFeatures.showSoulBrowserContextMenu(
-                    activity = this@MainActivity, isBn = isBn, targetUrl = url, isImage = isImg,
-                    onOpenNewTab = { u, inc -> openWebAppInTab(Uri.parse(u).host ?: "Tab", u, isDesktop, inc) },
-                    onPreviewUrl = { u -> openWebAppInTab("Preview", u, isDesktop, true) }
-                )
-                true
-            }
-
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                    val req = request?.url?.toString() ?: return false
-                    if (req.startsWith("http://") || req.startsWith("https://")) view?.loadUrl(req)
-                    return true
-                }
-                override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                    if (SmartProFeatures.shouldBlockAd(request?.url?.host)) return SmartProFeatures.emptyResponse()
-                    return super.shouldInterceptRequest(view, request)
-                }
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    SmartProFeatures.injectSmartWebScripts(view, true, isDesktop, "")
-                }
-            }
-
-            // YouTube ও ওয়েব ভিডিও ফুল-স্ক্রিন সাপোর্ট
-            webChromeClient = object : WebChromeClient() {
-                override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
-                    if (customVideoView != null) { callback?.onCustomViewHidden(); return }
-                    customVideoView = view
-                    customViewCallback = callback
-                    fullscreenVideoContainer.removeAllViews()
-                    fullscreenVideoContainer.addView(view)
-                    fullscreenVideoContainer.visibility = View.VISIBLE
-                    androidSystemNavBar.visibility = View.GONE
-                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                    WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
-                }
-                override fun onHideCustomView() {
-                    fullscreenVideoContainer.visibility = View.GONE
-                    fullscreenVideoContainer.removeAllViews()
-                    customVideoView = null
-                    customViewCallback?.onCustomViewHidden()
-                    androidSystemNavBar.visibility = View.VISIBLE
-                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                    WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
-                }
-                override fun onPermissionRequest(request: PermissionRequest?) {
-                    runOnUiThread { request?.grant(request.resources) }
-                }
-                override fun onShowFileChooser(wv: WebView?, cb: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
-                    fileUploadCallback?.onReceiveValue(null); fileUploadCallback = cb
-                    return try {
-                        webFileChooserLauncher.launch(params?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" })
-                        true
-                    } catch (_: Exception) { fileUploadCallback = null; false }
-                }
+            override fun onHideCustomView() {
+                fullscreenVideoContainer.visibility = View.GONE; fullscreenVideoContainer.removeAllViews()
+                customVideoView = null; customViewCallback?.onCustomViewHidden()
+                androidSystemNavBar.visibility = View.VISIBLE
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
             }
         }
     }
@@ -260,7 +217,6 @@ class MainActivity : AppCompatActivity() {
         if (idx == -1) {
             bgWallpaper.visibility = View.VISIBLE; themeTintOverlay.visibility = View.VISIBLE
             webAppCreatorView.visibility = View.VISIBLE; webAppWebContainer.visibility = View.GONE
-            renderSavedWebApps()
         } else if (idx in activeWebApps.indices) {
             bgWallpaper.visibility = View.GONE; themeTintOverlay.visibility = View.GONE
             webAppCreatorView.visibility = View.GONE; webAppWebContainer.visibility = View.VISIBLE
@@ -268,190 +224,131 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun saveWebAppRecord(name: String, url: String) {
-        val arr = JSONArray(prefs.getString("pro_webapps", "[]"))
-        for (i in 0 until arr.length()) if (arr.getJSONObject(i).getString("url") == url) return
-        arr.put(JSONObject().put("name", name).put("url", url))
-        prefs.edit().putString("pro_webapps", arr.toString()).apply()
-        SmartCloudBackup.syncSelectedToFirebase(this, isBn, false)
+    private fun setVectorIcon(img: ImageView, path: String, hex: String = "#F8FAFC") {
+        val bmp = Bitmap.createBitmap(72, 72, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp); c.scale(3f, 3f)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(hex) }
+        try { c.drawPath(PathParser.createPathFromPathData(path), p) } catch (_: Exception) {}
+        img.setImageDrawable(BitmapDrawable(resources, bmp))
     }
 
-    private fun renderSavedWebApps() {
-        savedWebAppsGrid.removeAllViews()
-        val arr = JSONArray(prefs.getString("pro_webapps", "[]"))
-        val colWidth = (resources.displayMetrics.widthPixels - 72) / 4
-        for (i in 0 until arr.length()) {
-            val obj = arr.getJSONObject(i); val name = obj.getString("name"); val url = obj.getString("url")
-            val cell = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(6, 12, 6, 12)
-                layoutParams = GridLayout.LayoutParams().apply { width = colWidth; height = ViewGroup.LayoutParams.WRAP_CONTENT }
-                setOnClickListener { openWebAppInTab(name, url, SmartProFeatures.isDesktopMode, false) }
-                setOnLongClickListener {
-                    val opts = listOf("Open 2nd Account (Clone)", "Open in Desktop Mode", "Remove App")
-                    SmartProFeatures.showDarkOptionSheet(this@MainActivity, name, opts, -1) { w ->
-                        when (w) {
-                            0 -> openWebAppInTab("$name (2)", url, false, true)
-                            1 -> openWebAppInTab(name, url, true, false)
-                            2 -> { arr.remove(i); prefs.edit().putString("pro_webapps", arr.toString()).apply(); renderSavedWebApps() }
-                        }
-                    }
-                    true
-                }
-            }
-            val iconFrame = FrameLayout(this).apply { layoutParams = LinearLayout.LayoutParams(108, 108); background = SmartProFeatures.makeMinimalCard("#1B202C", 18f); setPadding(18, 18, 18, 18) }
-            val img = ImageView(this).apply { layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
-            loadHighResFavicon(url, img); iconFrame.addView(img); cell.addView(iconFrame)
-            cell.addView(TextView(this).apply { text = name; setTextColor(Color.WHITE); textSize = 11.5f; gravity = Gravity.CENTER; maxLines = 1; setPadding(0, 6, 0, 0) })
-            savedWebAppsGrid.addView(cell)
-        }
-    }
-
-    fun showDualWallpaperPicker() {
-        val opts = listOf(
-            if (isBn) "🖼 ফোন গ্যালারি থেকে ছবি (Local Gallery)" else "🖼 Pick from Local Gallery",
-            if (isBn) "🌌 অনলাইন HD ওয়ালপেপার (Online Presets)" else "🌌 Online HD Dark Wallpapers",
-            if (isBn) "🔗 অনলাইন ছবির লিংক দিন (Custom Image URL)" else "🔗 Paste Online Image URL",
-            if (isBn) "✕ ওয়ালপেপার মুছে ফেলুন" else "✕ Remove Wallpaper"
-        )
-        SmartProFeatures.showDarkOptionSheet(this, if (isBn) "ওয়ালপেপার সেট করুন" else "Set Wallpaper", opts, -1) { w ->
-            when (w) {
-                0 -> pickWallpaperLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                1 -> {
-                    val presets = listOf(
-                        Pair("Midnight Mountains", "https://unsplash.com"),
-                        Pair("Deep Space Nebula", "https://unsplash.com"),
-                        Pair("Minimal Dark Waves", "https://unsplash.com"),
-                        Pair("Cyber Neon City", "https://unsplash.com")
-                    )
-                    SmartProFeatures.showDarkOptionSheet(this, "Online Wallpapers", presets.map { it.first }, -1) { pIdx ->
-                        downloadOnlineWallpaper(presets[pIdx].second)
-                    }
-                }
-                2 -> {
-                    val et = EditText(this).apply { hint = "https://...jpg" }
-                    AlertDialog.Builder(this).setTitle("Online Image URL").setView(et).setPositiveButton("Set") { _, _ ->
-                        val u = et.text.toString().trim(); if (u.startsWith("http")) downloadOnlineWallpaper(u)
-                    }.show()
-                }
-                3 -> { File(filesDir, "pro_wall.jpg").delete(); applyThemeAndWallpaper() }
-            }
-        }
-    }
-
-    private fun downloadOnlineWallpaper(imgUrl: String) {
-        Toast.makeText(this, if (isBn) "ওয়ালপেপার ডাউনলোড হচ্ছে..." else "Downloading wallpaper...", Toast.LENGTH_SHORT).show()
-        Thread {
-            try {
-                val f = File(filesDir, "pro_wall.jpg")
-                URL(imgUrl).openStream().use { input -> FileOutputStream(f).use { output -> input.copyTo(output) } }
-                runOnUiThread { applyThemeAndWallpaper() }
-            } catch (_: Exception) {
-                runOnUiThread { Toast.makeText(this, "Download failed", Toast.LENGTH_SHORT).show() }
-            }
-        }.start()
-    }
-    @SuppressLint("ClickableViewAccessibility")
-    private fun setupTrackpadAndMenuNav() {
+    private fun setupVectorNavAndTrackpad() {
         SmartTrackpadOverlay.attachToBox(
             activity = this, isBn = isBn, rootContainer = findViewById(R.id.rootContainer),
             trackpadBox = laptopTrackpadBox, pointerView = virtualMousePointer,
             getActiveWebView = { if (currentMode == 1) smartNoteWebView else activeWebApps.getOrNull(currentWebAppIndex)?.webView },
             onDispatchClick = { cx, cy, isRight -> dispatchCursorClick(cx, cy, isRight) }
         )
-
-        val btnMenu = findViewById<TextView>(R.id.sysBtnMenu)
-        val btnHome = findViewById<TextView>(R.id.sysBtnHome)
-        val btnNote = findViewById<TextView>(R.id.sysBtnNote)
-        val btnHide = findViewById<TextView>(R.id.sysBtnHideNav)
-
-        btnMenu.setOnClickListener { showMasterAppMenu() }
-        btnHome.setOnClickListener {
-            if (currentMode == 0 && currentWebAppIndex != -1) selectWebAppTab(-1)
-            else switchMode(0)
+        val bMenu = findViewById<ImageView>(R.id.sysBtnMenu)
+        val bHome = findViewById<ImageView>(R.id.sysBtnHome)
+        val bRec = findViewById<ImageView>(R.id.sysBtnRecents)
+        val bNote = findViewById<ImageView>(R.id.sysBtnNote)
+        val bHide = findViewById<ImageView>(R.id.sysBtnHideNav)
+        setVectorIcon(bMenu, "M3,6h18v2H3V6zm0,5h18v2H3v-2zm0,5h18v2H3v-2z")
+        setVectorIcon(bHome, "M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z")
+        setVectorIcon(bRec, "M4,4h16v16H4V4zm2,2v12h12V6H6z")
+        setVectorIcon(bNote, "M3,17.25V21h3.75L17.81,9.94l-3.75,-3.75L3,17.25zM20.71,7.04c0.39,-0.39 0.39,-1.02 0,-1.41l-2.34,-2.34c-0.39,-0.39 -1.02,-0.39 -1.41,0l-1.83,1.83 3.75,3.75 1.83,-1.83z")
+        setVectorIcon(bHide, "M7.41,8.59L12,13.17l4.59,-4.58L18,10l-6,6 -6,-6 1.41,-1.41z", "#94A3B8")
+        bMenu.setOnClickListener { showMasterAppMenu() }
+        bHome.setOnClickListener { if (currentMode == 0 && currentWebAppIndex != -1) selectWebAppTab(-1) else switchMode(0) }
+        bRec.setOnClickListener { showLiveRecentsSheet() }
+        bNote.setOnClickListener { switchMode(if (currentMode == 1) 0 else 1) }
+        bHide.setOnClickListener { androidSystemNavBar.visibility = View.GONE; navCornerOrb.visibility = View.VISIBLE }
+        navCornerOrb.setOnClickListener { androidSystemNavBar.visibility = View.VISIBLE; navCornerOrb.visibility = View.GONE }
+    }
+    private fun showLiveRecentsSheet() {
+        val dlg = BottomSheetDialog(this)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#11141C")); setPadding(24, 24, 24, 30) }
+        val hdr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        hdr.addView(TextView(this).apply { text = "Live Running Apps (${activeWebApps.size})"; setTextColor(Color.WHITE); textSize = 16f; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
+        hdr.addView(TextView(this).apply {
+            text = "Close Unpinned"; setTextColor(Color.parseColor("#F87171")); textSize = 12.5f
+            setOnClickListener {
+                activeWebApps.filter { !it.pinned }.forEach { it.webView.destroy() }
+                activeWebApps.removeAll { !it.pinned }
+                selectWebAppTab(activeWebApps.size - 1); dlg.dismiss()
+            }
+        })
+        root.addView(hdr)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 18, 0, 8) }
+        activeWebApps.sortedByDescending { it.pinned }.forEach { item ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; background = SmartProFeatures.makeMinimalCard("#1B2230", 14f); setPadding(12, 12, 12, 12)
+                layoutParams = LinearLayout.LayoutParams(300, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = 14 }
+                setOnClickListener { dlg.dismiss(); selectWebAppTab(activeWebApps.indexOf(item)) }
+            }
+            val thumb = ImageView(this).apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 240); scaleType = ImageView.ScaleType.CENTER_CROP }
+            if (item.webView.width > 0 && item.webView.height > 0) {
+                val bmp = Bitmap.createBitmap(item.webView.width, item.webView.height, Bitmap.Config.ARGB_8888)
+                item.webView.draw(Canvas(bmp)); thumb.setImageBitmap(bmp)
+            }
+            card.addView(thumb)
+            val foot = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 8, 0, 0) }
+            foot.addView(TextView(this).apply { text = (if (item.pinned) "[PIN] " else "") + item.name; setTextColor(Color.WHITE); textSize = 12f; maxLines = 1; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
+            foot.addView(TextView(this).apply { text = "Pin"; setTextColor(Color.parseColor("#38BDF8")); textSize = 11.5f; setPadding(8, 2, 8, 2); setOnClickListener { item.pinned = !item.pinned; dlg.dismiss(); showLiveRecentsSheet() } })
+            card.addView(foot); row.addView(card)
         }
-        btnNote.setOnClickListener { switchMode(if (currentMode == 1) 0 else 1) }
-
-        btnHide.setOnClickListener {
-            androidSystemNavBar.visibility = View.GONE
-            navCornerOrb.visibility = View.VISIBLE
-        }
-        navCornerOrb.setOnClickListener {
-            androidSystemNavBar.visibility = View.VISIBLE
-            navCornerOrb.visibility = View.GONE
-        }
+        root.addView(HorizontalScrollView(this).apply { addView(row) })
+        dlg.setContentView(root); dlg.show()
     }
 
     private fun showMasterAppMenu() {
-        val activeApp = activeWebApps.getOrNull(currentWebAppIndex)
-        val opts = mutableListOf(
-            if (laptopTrackpadBox.visibility == View.VISIBLE) "🖱 Hide Cursor Trackpad" else "🖱 Show Cursor Trackpad + Auto-Paster",
-            "⚡ Set 50-Line Auto-Paste Queue",
-            "🛡 Toggle 1.1.1.1 WARP VPN (Invisible)",
-            if (currentMode == 1) "❖ Switch to WebApp Hub" else "✎ Switch to Smart Note Pro",
-            "🖼 Wallpaper (Online & Local Gallery)",
-            "☁️ Selective Cloud Backup (Firebase)",
-            "⚙ App Settings (Theme, Font, Lock)"
-        )
-        if (currentMode == 0 && activeApp != null) {
-            opts.add(1, if (activeApp.isDesktop) "📱 Switch WebApp to Mobile View" else "🖥 Switch WebApp to Desktop View")
-            opts.add(2, "↻ Reload Current WebApp")
-            opts.add(3, "✕ Close Current WebApp (${activeApp.name})")
-        }
-
-        SmartProFeatures.showDarkOptionSheet(this, if (isBn) "স্মার্ট অ্যাপ মেনু" else "Smart App Menu", opts, -1) { w ->
-            val label = opts[w]
-            when {
-                label.contains("Trackpad") -> {
+        val opts = listOf("Toggle Cursor Trackpad + Auto-Paster", "Set 50-Line Auto-Paste List", "Toggle 1.1.1.1 WARP VPN", if (currentMode == 1) "Switch to WebApp Hub" else "Switch to Smart Note", "Wallpaper (Online / Gallery)", "App Settings & Special Code")
+        SmartProFeatures.showDarkOptionSheet(this, "Smart App Menu", opts, -1) { w ->
+            when (w) {
+                0 -> {
                     val show = laptopTrackpadBox.visibility != View.VISIBLE
                     laptopTrackpadBox.visibility = if (show) View.VISIBLE else View.GONE
                     virtualMousePointer.visibility = if (show) View.VISIBLE else View.GONE
-                    if (show) {
-                        virtualMousePointer.x = (resources.displayMetrics.widthPixels / 2f)
-                        virtualMousePointer.y = (resources.displayMetrics.heightPixels / 3f)
-                    }
                 }
-                label.contains("Auto-Paste Queue") -> SmartTrackpadOverlay.showPasteQueueSetupDialog(this, isBn)
-                label.contains("1.1.1.1") -> SmartVpnHelper.toggle1111VpnInvisible(this, isBn)
-                label.contains("Switch to") -> switchMode(if (currentMode == 1) 0 else 1)
-                label.contains("Desktop View") || label.contains("Mobile View") -> {
-                    activeApp?.let {
-                        it.isDesktop = !it.isDesktop
-                        it.webView.settings.userAgentString = if (it.isDesktop) SmartProFeatures.WINDOWS_11_UA else null
-                        it.webView.reload()
-                    }
-                }
-                label.contains("Reload") -> activeApp?.webView?.reload()
-                label.contains("Close Current") -> {
-                    activeApp?.webView?.destroy()
-                    if (currentWebAppIndex in activeWebApps.indices) activeWebApps.removeAt(currentWebAppIndex)
-                    selectWebAppTab(activeWebApps.size - 1)
-                }
-                label.contains("Wallpaper") -> showDualWallpaperPicker()
-                label.contains("Cloud Backup") -> SmartCloudBackup.showCloudBackupSheet(this, isBn) { applyThemeAndWallpaper(); renderSavedWebApps() }
-                label.contains("App Settings") -> SmartProFeatures.showGlobalHomeSettings(this, isBn, { showDualWallpaperPicker() }) { applyThemeAndWallpaper(); renderSavedWebApps() }
+                1 -> SmartTrackpadOverlay.showPasteQueueSetupDialog(this, isBn)
+                2 -> SmartVpnHelper.toggle1111VpnInvisible(this, isBn)
+                3 -> switchMode(if (currentMode == 1) 0 else 1)
+                4 -> pickWallpaperLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                5 -> SmartProFeatures.showGlobalHomeSettings(this, isBn, { pickWallpaperLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { applyThemeAndWallpaper() }
             }
         }
     }
 
     private fun dispatchCursorClick(cx: Float, cy: Float, isRightClick: Boolean) {
+        val target: View = if (currentMode == 1) smartNoteWebView else activeWebApps.getOrNull(currentWebAppIndex)?.webView ?: webAppCreatorView
+        val loc = IntArray(2); target.getLocationOnScreen(loc)
+        val rx = cx - loc[0]; val ry = cy - loc[1]
         val now = SystemClock.uptimeMillis()
-        if (cy > androidSystemNavBar.top && androidSystemNavBar.visibility == View.VISIBLE) {
-            val rx = cx - androidSystemNavBar.left; val ry = cy - androidSystemNavBar.top
-            androidSystemNavBar.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, rx, ry, 0))
-            androidSystemNavBar.dispatchTouchEvent(MotionEvent.obtain(now, now + 30, MotionEvent.ACTION_UP, rx, ry, 0))
-            return
-        }
-        val targetView: View = if (currentMode == 1) smartNoteWebView
-        else if (currentWebAppIndex in activeWebApps.indices) activeWebApps[currentWebAppIndex].webView
-        else webAppCreatorView
-
-        val rx = cx - targetView.left; val ry = cy - targetView.top
-        targetView.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, rx, ry, 0))
+        target.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, rx, ry, 0))
         val delay = if (isRightClick) 650L else 35L
-        clockHandler.postDelayed({
-            targetView.dispatchTouchEvent(MotionEvent.obtain(now, now + delay, MotionEvent.ACTION_UP, rx, ry, 0))
-        }, delay)
+        clockHandler.postDelayed({ target.dispatchTouchEvent(MotionEvent.obtain(now, now + delay, MotionEvent.ACTION_UP, rx, ry, 0)) }, delay)
+        if (isRightClick && target is WebView) showSelectionActionBar(target)
     }
+
+    private fun showSelectionActionBar(wv: WebView) {
+        selectionBar?.let { (findViewById<FrameLayout>(R.id.rootContainer)).removeView(it) }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; background = SmartProFeatures.makeMinimalCard("#E60F172A", 14f); setPadding(18, 10, 18, 10)
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = 110 }
+        }
+        bar.addView(TextView(this).apply {
+            text = "Copy"; setTextColor(Color.parseColor("#38BDF8")); textSize = 13f; setPadding(14, 6, 14, 6)
+            setOnClickListener {
+                wv.evaluateJavascript("window.getSelection().toString();") { res ->
+                    val txt = res?.trim('"') ?: ""
+                    if (txt.isNotEmpty()) (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Sel", txt))
+                }
+                findViewById<FrameLayout>(R.id.rootContainer).removeView(bar); selectionBar = null
+            }
+        })
+        bar.addView(TextView(this).apply {
+            text = "Select All"; setTextColor(Color.WHITE); textSize = 13f; setPadding(14, 6, 14, 6)
+            setOnClickListener { wv.evaluateJavascript("document.execCommand('selectAll');", null) }
+        })
+        bar.addView(TextView(this).apply {
+            text = "Clear"; setTextColor(Color.parseColor("#F87171")); textSize = 13f; setPadding(14, 6, 14, 6)
+            setOnClickListener { wv.evaluateJavascript("window.getSelection().removeAllRanges();", null); findViewById<FrameLayout>(R.id.rootContainer).removeView(bar); selectionBar = null }
+        })
+        selectionBar = bar
+        findViewById<FrameLayout>(R.id.rootContainer).addView(bar)
+    }
+
     private fun switchMode(mode: Int) {
         currentMode = mode
         webAppSection.visibility = if (mode == 0) View.VISIBLE else View.GONE
@@ -461,100 +358,34 @@ class MainActivity : AppCompatActivity() {
         themeTintOverlay.visibility = if (showWall) View.VISIBLE else View.GONE
     }
 
-    inner class AndroidNoteBridge {
-        @JavascriptInterface
-        fun onTextCopied(txt: String) {
-            runOnUiThread {
-                (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("SmartNote", txt))
-            }
-        }
-        @JavascriptInterface
-        fun getClipboardText(): String = (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.getItemAt(0)?.text?.toString() ?: ""
-    }
-
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupHtmlSmartNote() {
         smartNoteWebView.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; databaseEnabled = true; allowFileAccess = true }
-        smartNoteWebView.addJavascriptInterface(AndroidNoteBridge(), "AndroidNoteBridge")
         smartNoteWebView.loadUrl("file:///android_asset/smart_note.html")
     }
 
     fun toggleGlobalLanguageFromSettings() { isBn = !isBn; prefs.edit().putString("lang", if (isBn) "bn" else "en").apply() }
-    fun saveAppLockState(enabled: Boolean) { prefs.edit().putBoolean("app_lock", enabled).apply() }
-    fun saveHomeModeState(useGoogle: Boolean) { prefs.edit().putBoolean("google_home", useGoogle).apply() }
-    fun saveFontStyleState(idx: Int) { prefs.edit().putInt("app_font_style", idx).apply() }
-
     private fun applyThemeAndWallpaper() {
-        val (_, bgHex, _) = SmartProFeatures.themes[SmartProFeatures.currentThemeIndex]
-        findViewById<FrameLayout>(R.id.rootContainer).setBackgroundColor(Color.parseColor(bgHex))
         val wallFile = File(filesDir, "pro_wall.jpg")
-        if (wallFile.exists()) {
-            bgWallpaper.setImageBitmap(BitmapFactory.decodeFile(wallFile.absolutePath))
-            themeTintOverlay.setBackgroundColor(Color.parseColor("#330D0F14"))
-        } else {
-            bgWallpaper.setImageDrawable(null)
-            themeTintOverlay.setBackgroundColor(Color.TRANSPARENT)
-        }
-        prefs.edit().putInt("theme_idx", SmartProFeatures.currentThemeIndex).apply()
-    }
-
-    fun loadHighResFavicon(siteUrl: String, imageView: ImageView) {
-        val lower = siteUrl.lowercase()
-        val (bgHex, letter) = when {
-            lower.contains("messenger") -> Pair("#00B2FF", "M")
-            lower.contains("facebook") -> Pair("#1877F2", "f")
-            lower.contains("youtube") -> Pair("#FF0000", "▶")
-            lower.contains("whatsapp") -> Pair("#25D366", "W")
-            lower.contains("telegram") -> Pair("#26A5E4", "✈")
-            lower.contains("instagram") -> Pair("#E4405F", "◎")
-            lower.contains("chatgpt") -> Pair("#10A37F", "✦")
-            lower.contains("google") -> Pair("#4285F4", "G")
-            else -> Pair("#2563EB", (Uri.parse(siteUrl).host ?: siteUrl).removePrefix("www.").take(1).uppercase())
-        }
-        val bmp = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(bgHex) }
-        canvas.drawRoundRect(0f, 0f, 120f, 120f, 32f, 32f, paint)
-        val txtPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 54f; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
-        canvas.drawText(letter, 60f, 76f, txtPaint)
-        imageView.setImageBitmap(bmp)
-    }
-
-    private fun saveImageLocally(uri: Uri, name: String): File? = try {
-        val f = File(filesDir, name); contentResolver.openInputStream(uri)?.use { i -> FileOutputStream(f).use { o -> i.copyTo(o) } }; f
-    } catch (_: Exception) { null }
-
-    private fun requestRuntimeMediaPermissions() {
-        val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-        } else {
-            arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_EXTERNAL_STORAGE)
-        }
-        if (perms.any { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }) {
-            ActivityCompat.requestPermissions(this, perms, 101)
-        }
+        if (wallFile.exists()) { bgWallpaper.setImageBitmap(BitmapFactory.decodeFile(wallFile.absolutePath)); themeTintOverlay.setBackgroundColor(Color.parseColor("#1A0D0F14")) }
+        else { bgWallpaper.setImageDrawable(null); themeTintOverlay.setBackgroundColor(Color.TRANSPARENT) }
     }
 
     private fun setupBackHandler() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (customVideoView != null) { (activeWebApps.getOrNull(currentWebAppIndex)?.webView?.webChromeClient)?.onHideCustomView(); return }
-                if (currentMode == 1) {
-                    if (smartNoteWebView.canGoBack()) smartNoteWebView.goBack() else switchMode(0)
-                } else {
+                if (customVideoView != null) { activeWebApps.getOrNull(currentWebAppIndex)?.webView?.webChromeClient?.onHideCustomView(); return }
+                if (currentMode == 1) { if (smartNoteWebView.canGoBack()) smartNoteWebView.goBack() else switchMode(0) }
+                else {
                     val wv = activeWebApps.getOrNull(currentWebAppIndex)?.webView
                     if (wv != null && wv.canGoBack()) wv.goBack()
                     else if (currentWebAppIndex != -1) selectWebAppTab(-1)
                     else {
                         val now = System.currentTimeMillis()
-                        if (now - lastBackPressTime < 2000) finishAffinity()
-                        else { lastBackPressTime = now; Toast.makeText(this@MainActivity, if (isBn) "অ্যাপ বন্ধ করতে আবার ব্যাক চাপুন" else "Press back again to exit", Toast.LENGTH_SHORT).show() }
+                        if (now - lastBackPressTime < 2000) finishAffinity() else lastBackPressTime = now
                     }
                 }
             }
         })
     }
-
-    override fun onPause() { super.onPause(); CookieManager.getInstance().flush() }
-    override fun onDestroy() { clockHandler.removeCallbacksAndMessages(null); super.onDestroy() }
 }

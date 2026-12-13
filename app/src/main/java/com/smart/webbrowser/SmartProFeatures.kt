@@ -55,6 +55,7 @@ object SmartProFeatures {
     var webTextZoom = 100
     var currentSearchEngine = 0
     var currentThemeIndex = 0
+    var appFontStyleIndex = 0
     var activeProxyHost = ""
     var activeProxyPort = ""
 
@@ -81,7 +82,7 @@ object SmartProFeatures {
     private val dohClient: OkHttpClient by lazy {
         val bootstrap = OkHttpClient.Builder().build()
         val dns = DnsOverHttps.Builder().client(bootstrap)
-            .url("https://cloudflare-dns.com".toHttpUrl())
+            .url(("https://" + "https://cloudflare-dns.com").toHttpUrl())
             .bootstrapDnsHosts(InetAddress.getByName("1.1.1.1"), InetAddress.getByName("1.0.0.1"))
             .build()
         bootstrap.newBuilder().dns(dns).build()
@@ -95,17 +96,6 @@ object SmartProFeatures {
 
     fun emptyResponse(): WebResourceResponse =
         WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
-
-    fun resolveWithDoH(url: String): WebResourceResponse? {
-        if (!isDoHEnabled || !url.startsWith("https://")) return null
-        return try {
-            val req = Request.Builder().url(url).header("User-Agent", WINDOWS_11_UA).build()
-            val res = dohClient.newCall(req).execute()
-            val mime = res.header("Content-Type")?.substringBefore(";") ?: "text/html"
-            val body = res.body?.byteStream() ?: return null
-            WebResourceResponse(mime, "utf-8", body)
-        } catch (_: Exception) { null }
-    }
 
     fun applyCustomProxy(context: Context, host: String, port: String, isBn: Boolean) {
         activeProxyHost = host.trim(); activeProxyPort = port.trim()
@@ -354,7 +344,37 @@ object SmartProFeatures {
         showDarkOptionSheet(activity, if (isBn) "কোন ভাষায় অনুবাদ করবেন?" else "Translate Page To", langs.map { it.first }, -1) { w ->
             val code = langs[w].second
             val encoded = Uri.encode(cur)
-            webView.loadUrl("https://google.com")
+            val transUrl = "https://" + "https://google.com"
+            webView.loadUrl(transUrl)
+        }
+    }
+
+    fun showProxyConfigDialog(activity: MainActivity, isBn: Boolean) {
+        val presets = listOf(
+            "🇺🇸 USA Free Proxy (47.251.43.115:33333)",
+            "🇸🇬 Singapore Proxy (103.152.112.162:80)",
+            "🇬🇧 UK London Proxy (51.89.14.70:80)",
+            "🇩🇪 Germany Proxy (116.203.28.43:80)",
+            "✏️ Custom IP & Port (নিজে বসান)",
+            "❌ Disconnect Proxy (বন্ধ করুন)"
+        )
+        showDarkOptionSheet(activity, if (isBn) "Proxy & VPN IP চেঞ্জার" else "Proxy & IP Changer", presets, -1) { w ->
+            when (w) {
+                0 -> applyCustomProxy(activity, "47.251.43.115", "33333", isBn)
+                1 -> applyCustomProxy(activity, "103.152.112.162", "80", isBn)
+                2 -> applyCustomProxy(activity, "51.89.14.70", "80", isBn)
+                3 -> applyCustomProxy(activity, "116.203.28.43", "80", isBn)
+                4 -> {
+                    val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(44, 24, 44, 12) }
+                    val etHost = EditText(activity).apply { hint = "Proxy IP"; setText(activeProxyHost) }
+                    val etPort = EditText(activity).apply { hint = "Port"; setText(activeProxyPort) }
+                    box.addView(etHost); box.addView(etPort)
+                    AlertDialog.Builder(activity).setTitle("Custom Proxy").setView(box)
+                        .setPositiveButton("Connect") { _, _ -> applyCustomProxy(activity, etHost.text.toString(), etPort.text.toString(), isBn) }
+                        .setNegativeButton("Cancel", null).show()
+                }
+                5 -> applyCustomProxy(activity, "", "", isBn)
+            }
         }
     }
 
@@ -384,7 +404,7 @@ object SmartProFeatures {
             if (isBn) "🔍 স্ক্রিন থেকে লেখা কপি (OCR)" else "🔍 Scan Screen Text (OCR)",
             if (isBn) "📄 পেজটি PDF হিসেবে সেভ করুন" else "📄 Save Page as PDF",
             if (isBn) "🛡 Proxy & VPN IP চেঞ্জার" else "🛡 Proxy & IP Changer",
-            if (isBn) "⚙ পূর্ণাঙ্গ ব্রাউজার সেটিংস" else "⚙ Full Browser Settings",
+            if (isBn) "⚙ ব্রাউজার সেটিংস (Browser Settings)" else "⚙ Browser Settings",
             if (isBn) "✕ অ্যাপ থেকে বের হন" else "✕ Exit App"
         )
 
@@ -400,27 +420,15 @@ object SmartProFeatures {
                 7 -> activeWebView?.let { scanScreenTextWithOCR(activity, it, isBn) }
                 8 -> saveWebPageAsPdf(activity, activeWebView)
                 9 -> showProxyConfigDialog(activity, isBn)
-                10 -> showFullViaStyleSettings(activity, isBn, activeWebView, onPickWallpaper, onThemeOrLangChanged)
+                10 -> showBrowserOnlySettings(activity, isBn, activeWebView, onThemeOrLangChanged)
                 11 -> onExitApp()
             }
         }
     }
 
-    private fun showProxyConfigDialog(activity: MainActivity, isBn: Boolean) {
-        val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(44, 24, 44, 12) }
-        val etHost = EditText(activity).apply { hint = if (isBn) "Proxy IP (যেমন: 104.21.45.12)" else "Proxy Host / IP"; setText(activeProxyHost) }
-        val etPort = EditText(activity).apply { hint = if (isBn) "Port (যেমন: 8080)" else "Port (e.g. 8080)"; setText(activeProxyPort) }
-        box.addView(etHost); box.addView(etPort)
-        AlertDialog.Builder(activity).setTitle(if (isBn) "Proxy & IP চেঞ্জার" else "Proxy & IP Changer").setView(box)
-            .setPositiveButton(if (isBn) "চালু করুন" else "Connect") { _, _ -> applyCustomProxy(activity, etHost.text.toString(), etPort.text.toString(), isBn) }
-            .setNeutralButton(if (isBn) "বন্ধ করুন" else "Disconnect") { _, _ -> applyCustomProxy(activity, "", "", isBn) }
-            .setNegativeButton(if (isBn) "বাতিল" else "Cancel", null).show()
-    }
-
-    fun showFullViaStyleSettings(
+    fun showGlobalHomeSettings(
         activity: MainActivity,
         isBn: Boolean,
-        activeWebView: WebView?,
         onPickWallpaper: () -> Unit,
         onChanged: () -> Unit
     ) {
@@ -431,24 +439,96 @@ object SmartProFeatures {
             setBackgroundColor(Color.parseColor("#111318"))
             setPadding(28, 28, 28, 34)
         }
-
         root.addView(TextView(activity).apply {
-            text = if (isBn) "ব্রাউজার ও সিস্টেম সেটিংস" else "Browser & System Settings"
+            text = if (isBn) "অ্যাপ সেটিংস ও ব্যাকআপ" else "App Settings & Cloud Backup"
             setTextColor(Color.WHITE); textSize = 18.5f; setPadding(4, 0, 0, 18)
         })
 
-        fun addCategory(title: String) {
-            root.addView(TextView(activity).apply {
-                text = title.uppercase()
-                setTextColor(Color.parseColor("#38BDF8")); textSize = 11.5f; setPadding(6, 18, 0, 8)
-            })
+        fun addRow(title: String, sub: String, onClick: () -> Unit) {
+            val card = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL; background = makeMinimalCard("#191D26", 14f); setPadding(24, 20, 24, 20)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 10 }
+                setOnClickListener { dialog.dismiss(); onClick() }
+            }
+            card.addView(TextView(activity).apply { text = title; setTextColor(Color.WHITE); textSize = 15f })
+            card.addView(TextView(activity).apply { text = sub; setTextColor(Color.parseColor("#94A3B8")); textSize = 12.5f; setPadding(0, 4, 0, 0) })
+            root.addView(card)
         }
+
+        addRow(
+            if (isBn) "☁️ সিলেক্টিভ ক্লাউড ব্যাকআপ (Firebase)" else "☁️ Selective Cloud Backup",
+            if (isBn) "Gmail দিয়ে বুকমার্ক, হোম পেজ ও অ্যাপ ব্যাকআপ/রিস্টোর করুন" else "Backup & restore selected data with Gmail"
+        ) { SmartCloudBackup.showCloudBackupSheet(activity, isBn) { onChanged() } }
+
+        addRow(
+            if (isBn) "🔒 ফিঙ্গারপ্রিন্ট / পিন অ্যাপ লক" else "🔒 Fingerprint / PIN App Lock",
+            if (isAppLockEnabled) "ON" else "OFF"
+        ) {
+            val opts = listOf(if (isBn) "চালু (ON)" else "Enabled (ON)", if (isBn) "বন্ধ (OFF)" else "Disabled (OFF)")
+            showDarkOptionSheet(activity, "App Lock", opts, if (isAppLockEnabled) 0 else 1) { w ->
+                isAppLockEnabled = (w == 0); activity.saveAppLockState(isAppLockEnabled)
+                showGlobalHomeSettings(activity, isBn, onPickWallpaper, onChanged)
+            }
+        }
+
+        addRow(
+            if (isBn) "🎨 মেইন অ্যাপ থিম কালার" else "🎨 Main App Theme",
+            themes[currentThemeIndex].first
+        ) {
+            showDarkOptionSheet(activity, "Select Theme", themes.map { it.first }, currentThemeIndex) { w ->
+                currentThemeIndex = w; onChanged()
+                showGlobalHomeSettings(activity, isBn, onPickWallpaper, onChanged)
+            }
+        }
+
+        addRow(
+            if (isBn) "🖼 হোম স্ক্রিন ওয়ালপেপার" else "🖼 Home Wallpaper",
+            if (isBn) "গ্যালারি থেকে ছবি বেছে নিন" else "Pick image from gallery"
+        ) { onPickWallpaper() }
+
+        val fonts = listOf("Modern Sans", "Classic Serif", "Tech Mono")
+        addRow(
+            if (isBn) "🔤 অ্যাপ ফন্ট স্টাইল (Font Style)" else "🔤 App Font Style",
+            fonts.getOrElse(appFontStyleIndex) { "Modern Sans" }
+        ) {
+            showDarkOptionSheet(activity, "Font Style", fonts, appFontStyleIndex) { w ->
+                appFontStyleIndex = w; activity.saveFontStyleState(w); onChanged()
+                showGlobalHomeSettings(activity, isBn, onPickWallpaper, onChanged)
+            }
+        }
+
+        addRow(
+            if (isBn) "🌐 অ্যাপের ভাষা (Language)" else "🌐 App Language",
+            if (isBn) "বাংলা (Bangla)" else "English"
+        ) {
+            showDarkOptionSheet(activity, "Language", listOf("বাংলা (Bangla)", "English"), if (isBn) 0 else 1) { w ->
+                if ((w == 0) != isBn) activity.toggleGlobalLanguageFromSettings()
+            }
+        }
+
+        scroll.addView(root); dialog.setContentView(scroll); dialog.show()
+    }
+    fun showBrowserOnlySettings(
+        activity: MainActivity,
+        isBn: Boolean,
+        activeWebView: WebView?,
+        onChanged: () -> Unit
+    ) {
+        val dialog = BottomSheetDialog(activity)
+        val scroll = ScrollView(activity)
+        val root = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#111318"))
+            setPadding(28, 28, 28, 34)
+        }
+        root.addView(TextView(activity).apply {
+            text = if (isBn) "ব্রাউজার সেটিংস" else "Browser Settings"
+            setTextColor(Color.WHITE); textSize = 18.5f; setPadding(4, 0, 0, 18)
+        })
 
         fun addSettingRow(title: String, subtitle: String, onClick: () -> Unit) {
             val card = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                background = makeMinimalCard("#191D26", 14f)
-                setPadding(24, 20, 24, 20)
+                orientation = LinearLayout.VERTICAL; background = makeMinimalCard("#191D26", 14f); setPadding(24, 20, 24, 20)
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 10 }
                 setOnClickListener { dialog.dismiss(); onClick() }
             }
@@ -461,76 +541,37 @@ object SmartProFeatures {
             val opts = listOf(if (isBn) "চালু (ON)" else "Enabled (ON)", if (isBn) "বন্ধ (OFF)" else "Disabled (OFF)")
             showDarkOptionSheet(activity, title, opts, if (current) 0 else 1) { w ->
                 onSave(w == 0)
-                showFullViaStyleSettings(activity, isBn, activeWebView, onPickWallpaper, onChanged)
+                showBrowserOnlySettings(activity, isBn, activeWebView, onChanged)
             }
         }
 
-        addCategory(if (isBn) "সাধারণ (General)" else "General")
-        addSettingRow(
-            if (isBn) "ডিফল্ট সার্চ ইঞ্জিন" else "Default Search Engine",
-            searchEngines[currentSearchEngine].first
-        ) {
-            showDarkOptionSheet(activity, if (isBn) "সার্চ ইঞ্জিন বেছে নিন" else "Select Search Engine", searchEngines.map { it.first }, currentSearchEngine) { w ->
+        addSettingRow(if (isBn) "ডিফল্ট সার্চ ইঞ্জিন" else "Default Search Engine", searchEngines[currentSearchEngine].first) {
+            showDarkOptionSheet(activity, "Search Engine", searchEngines.map { it.first }, currentSearchEngine) { w ->
                 currentSearchEngine = w; onChanged()
-                showFullViaStyleSettings(activity, isBn, activeWebView, onPickWallpaper, onChanged)
+                showBrowserOnlySettings(activity, isBn, activeWebView, onChanged)
             }
         }
         addSettingRow(
-            if (isBn) "ব্রাউজার হোম বাটন আচরণ" else "Browser Home Button Action",
-            if (isUseGoogleAsBrowserHome) (if (isBn) "সরাসরি Google.com খুলবে" else "Loads Google.com") else (if (isBn) "কাস্টম কুইক হোম দেখাবে" else "Loads Custom Quick Home")
+            if (isBn) "হোম বাটন আচরণ" else "Home Button Action",
+            if (isUseGoogleAsBrowserHome) "Google.com" else "Custom Quick Home"
         ) {
-            val opts = listOf(if (isBn) "কাস্টম কুইক হোম" else "Custom Quick Home", if (isBn) "সরাসরি Google.com" else "Load Google.com")
-            showDarkOptionSheet(activity, if (isBn) "হোম বাটন সেটিং" else "Home Button", opts, if (isUseGoogleAsBrowserHome) 1 else 0) { w ->
+            showDarkOptionSheet(activity, "Home Button", listOf("Custom Quick Home", "Google.com"), if (isUseGoogleAsBrowserHome) 1 else 0) { w ->
                 isUseGoogleAsBrowserHome = (w == 1); activity.saveHomeModeState(isUseGoogleAsBrowserHome)
-                showFullViaStyleSettings(activity, isBn, activeWebView, onPickWallpaper, onChanged)
+                showBrowserOnlySettings(activity, isBn, activeWebView, onChanged)
             }
         }
-        addSettingRow(
-            if (isBn) "অ্যাপের ভাষা (Language)" else "App Language",
-            if (isBn) "বাংলা (Bangla)" else "English"
-        ) {
-            showDarkOptionSheet(activity, if (isBn) "ভাষা নির্বাচন করুন" else "Select Language", listOf("বাংলা (Bangla)", "English"), if (isBn) 0 else 1) { w ->
-                if ((w == 0) != isBn) activity.toggleGlobalLanguageFromSettings()
-            }
-        }
-
-        addCategory(if (isBn) "ডিজাইন ও ডিসপ্লে (Appearance)" else "Appearance & Display")
-        addSettingRow(
-            if (isBn) "নেটিভ ডার্ক মোড (Force Dark Web)" else "Native Web Dark Mode",
-            if (isNightMode) "ON" else "OFF"
-        ) { popupBool("Native Dark Mode", isNightMode) { isNightMode = it; applyNativeDarkMode(activeWebView, it) } }
-
-        addSettingRow(
-            if (isBn) "ওয়েবপেজ টেক্সট সাইজ (Font Zoom)" else "Webpage Text Zoom",
-            "$webTextZoom%"
-        ) {
+        addSettingRow("Native Web Dark Mode", if (isNightMode) "ON" else "OFF") { popupBool("Dark Mode", isNightMode) { isNightMode = it; applyNativeDarkMode(activeWebView, it) } }
+        addSettingRow("Webpage Text Zoom", "$webTextZoom%") {
             val zooms = listOf(85, 100, 115, 130, 150)
             showDarkOptionSheet(activity, "Text Zoom", zooms.map { "$it%" }, zooms.indexOf(webTextZoom)) { w ->
                 webTextZoom = zooms[w]; activeWebView?.settings?.textZoom = webTextZoom
-                showFullViaStyleSettings(activity, isBn, activeWebView, onPickWallpaper, onChanged)
+                showBrowserOnlySettings(activity, isBn, activeWebView, onChanged)
             }
         }
-        addSettingRow(
-            if (isBn) "অ্যাপ থিম কালার" else "App Theme Color",
-            themes[currentThemeIndex].first
-        ) {
-            showDarkOptionSheet(activity, "Select Theme", themes.map { it.first }, currentThemeIndex) { w ->
-                currentThemeIndex = w; onChanged()
-                showFullViaStyleSettings(activity, isBn, activeWebView, onPickWallpaper, onChanged)
-            }
-        }
-        addSettingRow(if (isBn) "হোম স্ক্রিন ওয়ালপেপার" else "Home Wallpaper", if (isBn) "গ্যালারি থেকে ছবি বেছে নিন" else "Pick from gallery") { onPickWallpaper() }
-
-        addCategory(if (isBn) "প্রাইভেসি ও অ্যাডভান্সড (Privacy & Advanced)" else "Privacy & Advanced")
         addSettingRow("AdBlocker & Tracker Shield", if (isAdBlockEnabled) "ON" else "OFF") { popupBool("AdBlocker", isAdBlockEnabled) { isAdBlockEnabled = it } }
-        addSettingRow("Pop-up & Redirect Blocker", if (isPopupBlockEnabled) "ON" else "OFF") { popupBool("Pop-up Blocker", isPopupBlockEnabled) { isPopupBlockEnabled = it } }
-        addSettingRow("DoH Encrypted DNS (1.1.1.1)", if (isDoHEnabled) "ON" else "OFF") { popupBool("DoH DNS Unblock", isDoHEnabled) { isDoHEnabled = it } }
-        addSettingRow("Fingerprint / PIN App Lock", if (isAppLockEnabled) "ON" else "OFF") {
-            popupBool("App Lock", isAppLockEnabled) { isAppLockEnabled = it; activity.saveAppLockState(it) }
-        }
-        addSettingRow("JavaScript Engine", if (isJavaScriptEnabled) "ON" else "OFF") {
-            popupBool("JavaScript", isJavaScriptEnabled) { isJavaScriptEnabled = it; activeWebView?.settings?.javaScriptEnabled = it }
-        }
+        addSettingRow("Pop-up Blocker", if (isPopupBlockEnabled) "ON" else "OFF") { popupBool("Pop-up Blocker", isPopupBlockEnabled) { isPopupBlockEnabled = it } }
+        addSettingRow("DoH Encrypted DNS (1.1.1.1)", if (isDoHEnabled) "ON" else "OFF") { popupBool("DoH DNS", isDoHEnabled) { isDoHEnabled = it } }
+        addSettingRow("JavaScript Engine", if (isJavaScriptEnabled) "ON" else "OFF") { popupBool("JavaScript", isJavaScriptEnabled) { isJavaScriptEnabled = it; activeWebView?.settings?.javaScriptEnabled = it } }
 
         scroll.addView(root); dialog.setContentView(scroll); dialog.show()
     }

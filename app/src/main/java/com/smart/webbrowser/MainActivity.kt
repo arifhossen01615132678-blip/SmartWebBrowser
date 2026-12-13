@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Typeface
 import android.icu.util.IslamicCalendar
 import android.net.Uri
 import android.os.*
@@ -43,6 +44,8 @@ class MainActivity : AppCompatActivity() {
     private var openedFromSocialFolder = false
     private var isBn = true
     private var isMouseCursorEnabled = false
+    private var trackpadSpeedMultiplier = 1.5f
+    private var trackpadSizeStage = 0
     private var lastSmartCopiedText = ""
     private var lastBackPressTime = 0L
     private var currentHomePageIndex = 0
@@ -68,13 +71,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvBrowserDateAll: TextView
     private lateinit var tvWeatherTemp: TextView
     private lateinit var tvWeatherCity: TextView
+    private lateinit var btnHomeGlobalSettings: TextView
     private lateinit var homePagesContainer: FrameLayout
     private lateinit var tvHomePageDots: TextView
     private lateinit var homeLongPressBar: LinearLayout
     private lateinit var tvHomeEngineBadge: TextView
     private lateinit var etHomeCenterSearch: EditText
     private lateinit var launcherDockBar: LinearLayout
-
     private lateinit var browserSection: LinearLayout
     private lateinit var windowsTopTabStrip: HorizontalScrollView
     private lateinit var windowsTabsContainer: LinearLayout
@@ -87,6 +90,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnToggleMouseCursor: ImageView
     private lateinit var virtualMousePointer: ImageView
     private lateinit var laptopTrackpadBox: LinearLayout
+    private lateinit var trackpadDragHeader: LinearLayout
+    private lateinit var btnTrackpadSpeed: TextView
+    private lateinit var btnTrackpadResize: TextView
     private lateinit var trackpadTouchArea: FrameLayout
     private lateinit var btnTrackpadLeftClick: TextView
     private lateinit var btnTrackpadRightClick: TextView
@@ -98,6 +104,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var viaBtnHome: ImageView
     private lateinit var viaBtnTabs: TextView
     private lateinit var viaBtnMenu: ImageView
+
     private lateinit var webAppSection: FrameLayout
     private lateinit var webAppWebContainer: FrameLayout
     private lateinit var btnWebAppQuickPill: TextView
@@ -115,7 +122,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnClearAllRecents: TextView
 
     private lateinit var androidSystemNavBar: LinearLayout
-    private lateinit var navBarSwipeTrigger: View
+    private lateinit var navCornerOrb: TextView
     private lateinit var sysBtnBack: TextView
     private lateinit var sysBtnHome: TextView
     private lateinit var sysBtnRecents: TextView
@@ -144,6 +151,7 @@ class MainActivity : AppCompatActivity() {
             homeAnimStyle = prefs.getInt("home_anim_style", 0)
             SmartProFeatures.currentThemeIndex = prefs.getInt("theme_idx", 0)
             SmartProFeatures.currentSearchEngine = prefs.getInt("search_idx", 0)
+            SmartProFeatures.appFontStyleIndex = prefs.getInt("app_font_style", 0)
             SmartProFeatures.isAppLockEnabled = prefs.getBoolean("app_lock", false)
             SmartProFeatures.isUseGoogleAsBrowserHome = prefs.getBoolean("google_home", false)
 
@@ -167,7 +175,7 @@ class MainActivity : AppCompatActivity() {
             setupLaptopTrackpad()
             setupWebAppControls()
             setupHtmlSmartNote()
-            setupHideable3ButtonNav()
+            setupCornerOrb3ButtonNav()
             setupBackHandler()
             requestRuntimeMediaPermissions()
 
@@ -195,6 +203,7 @@ class MainActivity : AppCompatActivity() {
             browserSection.setPadding(0, sysBars.top, 0, 0)
             webAppSection.setPadding(0, sysBars.top, 0, 0)
             smartNoteSection.setPadding(0, sysBars.top, 0, 0)
+            videoPlayerSection.setPadding(0, sysBars.top, 0, 0)
             androidSystemNavBar.layoutParams.height = (36 * resources.displayMetrics.density).toInt() + sysBars.bottom
             androidSystemNavBar.setPadding(0, 0, 0, sysBars.bottom)
             insets
@@ -224,6 +233,7 @@ class MainActivity : AppCompatActivity() {
         tvBrowserDateAll = findViewById(R.id.tvBrowserDateAll)
         tvWeatherTemp = findViewById(R.id.tvWeatherTemp)
         tvWeatherCity = findViewById(R.id.tvWeatherCity)
+        btnHomeGlobalSettings = findViewById(R.id.btnHomeGlobalSettings)
         homePagesContainer = findViewById(R.id.homePagesContainer)
         tvHomePageDots = findViewById(R.id.tvHomePageDots)
         homeLongPressBar = findViewById(R.id.homeLongPressBar)
@@ -243,6 +253,9 @@ class MainActivity : AppCompatActivity() {
         btnToggleMouseCursor = findViewById(R.id.btnToggleMouseCursor)
         virtualMousePointer = findViewById(R.id.virtualMousePointer)
         laptopTrackpadBox = findViewById(R.id.laptopTrackpadBox)
+        trackpadDragHeader = findViewById(R.id.trackpadDragHeader)
+        btnTrackpadSpeed = findViewById(R.id.btnTrackpadSpeed)
+        btnTrackpadResize = findViewById(R.id.btnTrackpadResize)
         trackpadTouchArea = findViewById(R.id.trackpadTouchArea)
         btnTrackpadLeftClick = findViewById(R.id.btnTrackpadLeftClick)
         btnTrackpadRightClick = findViewById(R.id.btnTrackpadRightClick)
@@ -272,7 +285,7 @@ class MainActivity : AppCompatActivity() {
         btnClearAllRecents = findViewById(R.id.btnClearAllRecents)
 
         androidSystemNavBar = findViewById(R.id.androidSystemNavBar)
-        navBarSwipeTrigger = findViewById(R.id.navBarSwipeTrigger)
+        navCornerOrb = findViewById(R.id.navCornerOrb)
         sysBtnBack = findViewById(R.id.sysBtnBack)
         sysBtnHome = findViewById(R.id.sysBtnHome)
         sysBtnRecents = findViewById(R.id.sysBtnRecents)
@@ -282,7 +295,8 @@ class MainActivity : AppCompatActivity() {
     private fun fetchLiveWeather() {
         Thread {
             try {
-                val jsonStr = URL("https://open-meteo.com").readText()
+                val api = "https://" + "https://open-meteo.com"
+                val jsonStr = URL(api).readText()
                 val temp = JSONObject(jsonStr).getJSONObject("current_weather").getDouble("temperature").toInt()
                 runOnUiThread {
                     tvWeatherTemp.text = "${temp}°C ☀"
@@ -319,6 +333,14 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun setupMultiPageHomeLauncher() {
+        btnHomeGlobalSettings.setOnClickListener {
+            SmartProFeatures.showGlobalHomeSettings(
+                activity = this, isBn = isBn,
+                onPickWallpaper = { pickWallpaperLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onChanged = { applyThemeAndWallpaper(); renderActiveHomePage(); renderSavedWebApps() }
+            )
+        }
+
         var downX = 0f; var longPressTriggered = false
         val longPressRunnable = Runnable { longPressTriggered = true; homeLongPressBar.visibility = View.VISIBLE }
 
@@ -344,6 +366,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.btnHomeAddPage).setOnClickListener {
             val pages = getHomePagesArray(); pages.put(JSONArray())
             prefs.edit().putString("home_pages_v2", pages.toString()).apply()
+            SmartCloudBackup.syncSelectedToFirebase(this, isBn, false)
             currentHomePageIndex = pages.length() - 1; homeLongPressBar.visibility = View.GONE
             renderActiveHomePage()
         }
@@ -351,6 +374,7 @@ class MainActivity : AppCompatActivity() {
             val pages = getHomePagesArray()
             if (pages.length() <= 1) return@setOnClickListener
             pages.remove(currentHomePageIndex); prefs.edit().putString("home_pages_v2", pages.toString()).apply()
+            SmartCloudBackup.syncSelectedToFirebase(this, isBn, false)
             currentHomePageIndex = (currentHomePageIndex - 1).coerceAtLeast(0); homeLongPressBar.visibility = View.GONE
             renderActiveHomePage()
         }
@@ -362,10 +386,6 @@ class MainActivity : AppCompatActivity() {
             SmartProFeatures.showDarkOptionSheet(this, "Page Transition Effect", styles, homeAnimStyle) { w ->
                 homeAnimStyle = w; prefs.edit().putInt("home_anim_style", w).apply()
             }
-        }
-        findViewById<TextView>(R.id.btnHomeChangeWallpaper).setOnClickListener {
-            homeLongPressBar.visibility = View.GONE
-            pickWallpaperLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }
         renderActiveHomePage()
     }
@@ -390,7 +410,6 @@ class MainActivity : AppCompatActivity() {
             }.start()
         }
     }
-
     private fun getHomePagesArray(): JSONArray {
         val defaultPages = """[[
             {"name":"Google","url":"https://google.com"},
@@ -401,6 +420,7 @@ class MainActivity : AppCompatActivity() {
         return JSONArray(prefs.getString("home_pages_v2", defaultPages))
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun renderActiveHomePage() {
         val pages = getHomePagesArray()
         if (currentHomePageIndex >= pages.length()) currentHomePageIndex = 0
@@ -413,37 +433,75 @@ class MainActivity : AppCompatActivity() {
         }
         val items = pages.getJSONArray(currentHomePageIndex)
         val colWidth = (resources.displayMetrics.widthPixels - 80) / 4
+        val tf = getSelectedAppTypeface()
+
         for (i in 0 until items.length()) {
             val obj = items.getJSONObject(i)
             val name = obj.getString("name"); val url = obj.getString("url")
             val cell = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(6, 12, 6, 12)
                 layoutParams = GridLayout.LayoutParams().apply { width = colWidth; height = ViewGroup.LayoutParams.WRAP_CONTENT }
-                setOnClickListener { openBrowserMode(isPc = false, initialUrl = url) }
-                setOnLongClickListener {
-                    val opts = listOf(
-                        if (isBn) "⬅ বামে সরান (Move Left)" else "⬅ Move Left",
-                        if (isBn) "➡ ডানে সরান (Move Right)" else "➡ Move Right",
-                        if (isBn) "✕ শর্টকাট মুছুন" else "✕ Remove Shortcut"
-                    )
-                    SmartProFeatures.showDarkOptionSheet(this@MainActivity, name, opts, -1) { choice ->
-                        when (choice) {
-                            0 -> if (i > 0) { val tmp = items.getJSONObject(i - 1); items.put(i - 1, obj); items.put(i, tmp); prefs.edit().putString("home_pages_v2", pages.toString()).apply(); renderActiveHomePage() }
-                            1 -> if (i < items.length() - 1) { val tmp = items.getJSONObject(i + 1); items.put(i + 1, obj); items.put(i, tmp); prefs.edit().putString("home_pages_v2", pages.toString()).apply(); renderActiveHomePage() }
-                            2 -> { items.remove(i); prefs.edit().putString("home_pages_v2", pages.toString()).apply(); renderActiveHomePage() }
-                        }
+            }
+            var isDragging = false; var dX = 0f; var dY = 0f; var startRawX = 0f
+            val dragRunnable = Runnable { isDragging = true; cell.scaleX = 1.15f; cell.scaleY = 1.15f; cell.alpha = 0.85f }
+
+            cell.setOnTouchListener { v, ev ->
+                when (ev.action) {
+                    MotionEvent.ACTION_DOWN -> { isDragging = false; startRawX = ev.rawX; dX = v.translationX - ev.rawX; dY = v.translationY - ev.rawY; clockHandler.postDelayed(dragRunnable, 420); true }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (!isDragging && kotlin.math.abs(ev.rawX - startRawX) > 20f) clockHandler.removeCallbacks(dragRunnable)
+                        if (isDragging) { v.translationX = ev.rawX + dX; v.translationY = ev.rawY + dY }
+                        true
                     }
-                    true
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        clockHandler.removeCallbacks(dragRunnable)
+                        if (isDragging) {
+                            v.scaleX = 1f; v.scaleY = 1f; v.alpha = 1f
+                            val screenW = resources.displayMetrics.widthPixels
+                            if (ev.rawX > screenW - 90 && currentHomePageIndex < pages.length() - 1) {
+                                items.remove(i); pages.getJSONArray(currentHomePageIndex + 1).put(obj)
+                                prefs.edit().putString("home_pages_v2", pages.toString()).apply()
+                                SmartCloudBackup.syncSelectedToFirebase(this, isBn, false)
+                                currentHomePageIndex += 1; renderActiveHomePage()
+                            } else if (ev.rawX < 90 && currentHomePageIndex > 0) {
+                                items.remove(i); pages.getJSONArray(currentHomePageIndex - 1).put(obj)
+                                prefs.edit().putString("home_pages_v2", pages.toString()).apply()
+                                SmartCloudBackup.syncSelectedToFirebase(this, isBn, false)
+                                currentHomePageIndex -= 1; renderActiveHomePage()
+                            } else {
+                                val targetCol = (ev.rawX / colWidth).toInt().coerceIn(0, items.length() - 1)
+                                if (targetCol != i) {
+                                    val tmp = items.getJSONObject(targetCol); items.put(targetCol, obj); items.put(i, tmp)
+                                    prefs.edit().putString("home_pages_v2", pages.toString()).apply()
+                                    SmartCloudBackup.syncSelectedToFirebase(this, isBn, false)
+                                }
+                                renderActiveHomePage()
+                            }
+                        } else if (kotlin.math.abs(ev.rawX - startRawX) < 18f) {
+                            openBrowserMode(isPc = false, initialUrl = url)
+                        }
+                        true
+                    }
+                    else -> false
                 }
             }
+
             val iconFrame = FrameLayout(this).apply { layoutParams = LinearLayout.LayoutParams(110, 110); background = SmartProFeatures.makeMinimalCard("#222631", 18f); setPadding(18, 18, 18, 18) }
             val img = ImageView(this).apply { layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) }
             loadHighResFavicon(url, img); iconFrame.addView(img); cell.addView(iconFrame)
-            cell.addView(TextView(this).apply { text = name; setTextColor(Color.WHITE); textSize = 11.5f; gravity = Gravity.CENTER; maxLines = 1; setPadding(0, 6, 0, 0) })
+            cell.addView(TextView(this).apply { text = name; typeface = tf; setTextColor(Color.WHITE); textSize = 11.5f; gravity = Gravity.CENTER; maxLines = 1; setPadding(0, 6, 0, 0) })
             grid.addView(cell)
         }
         homePagesContainer.addView(grid)
     }
+    private fun getSelectedAppTypeface(): Typeface {
+        return when (SmartProFeatures.appFontStyleIndex) {
+            1 -> Typeface.SERIF
+            2 -> Typeface.MONOSPACE
+            else -> Typeface.SANS_SERIF
+        }
+    }
+
     private fun showAddHomeShortcutDialog() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(44, 24, 44, 12) }
         val etName = EditText(this).apply { hint = if (isBn) "সাইটের নাম" else "Shortcut Name" }
@@ -457,6 +515,7 @@ class MainActivity : AppCompatActivity() {
                     val pages = getHomePagesArray()
                     pages.getJSONArray(currentHomePageIndex).put(JSONObject().put("name", n).put("url", u))
                     prefs.edit().putString("home_pages_v2", pages.toString()).apply()
+                    SmartCloudBackup.syncSelectedToFirebase(this, isBn, false)
                     renderActiveHomePage()
                 }
             }.setNegativeButton(if (isBn) "বাতিল" else "Cancel", null).show()
@@ -524,9 +583,10 @@ class MainActivity : AppCompatActivity() {
         themeTintOverlay.visibility = if (showWall) View.VISIBLE else View.GONE
     }
 
-    fun toggleGlobalLanguageFromSettings() { isBn = !isBn; applyGlobalLanguage() }
+    fun toggleGlobalLanguageFromSettings() { isBn = !isBn; applyGlobalLanguage(); SmartCloudBackup.syncSelectedToFirebase(this, isBn, false) }
     fun saveAppLockState(enabled: Boolean) { prefs.edit().putBoolean("app_lock", enabled).apply() }
     fun saveHomeModeState(useGoogle: Boolean) { prefs.edit().putBoolean("google_home", useGoogle).apply() }
+    fun saveFontStyleState(idx: Int) { prefs.edit().putInt("app_font_style", idx).apply(); SmartCloudBackup.syncSelectedToFirebase(this, isBn, false) }
 
     private fun applyThemeAndWallpaper() {
         val (_, bgHex, accentHex) = SmartProFeatures.themes[SmartProFeatures.currentThemeIndex]
@@ -539,6 +599,8 @@ class MainActivity : AppCompatActivity() {
         val badge = SmartProFeatures.searchEngines[SmartProFeatures.currentSearchEngine].second
         tvEngineBadge.text = badge; tvEngineBadge.setTextColor(Color.parseColor(accentHex))
         tvHomeEngineBadge.text = badge; tvHomeEngineBadge.setTextColor(Color.parseColor(accentHex))
+        val tf = getSelectedAppTypeface()
+        tvBrowserClock.typeface = tf; tvBrowserDateAll.typeface = tf
         prefs.edit().putInt("theme_idx", SmartProFeatures.currentThemeIndex).putInt("search_idx", SmartProFeatures.currentSearchEngine).apply()
     }
 
@@ -556,16 +618,50 @@ class MainActivity : AppCompatActivity() {
         btnToggleMouseCursor.setOnClickListener {
             isMouseCursorEnabled = !isMouseCursorEnabled
             if (isMouseCursorEnabled) {
-                virtualMousePointer.visibility = View.VISIBLE
-                laptopTrackpadBox.visibility = View.VISIBLE
+                virtualMousePointer.visibility = View.VISIBLE; laptopTrackpadBox.visibility = View.VISIBLE
                 virtualMousePointer.x = (browserWebContainer.width / 2f).coerceAtLeast(180f)
                 virtualMousePointer.y = (browserWebContainer.height / 3f).coerceAtLeast(200f)
                 btnToggleMouseCursor.alpha = 1.0f
             } else {
-                virtualMousePointer.visibility = View.GONE
-                laptopTrackpadBox.visibility = View.GONE
+                virtualMousePointer.visibility = View.GONE; laptopTrackpadBox.visibility = View.GONE
                 btnToggleMouseCursor.alpha = 0.45f
             }
+        }
+
+        // ট্র্যাকপ্যাড ড্র্যাগ করে পজিশন বদলানো
+        var boxDx = 0f; var boxDy = 0f
+        trackpadDragHeader.setOnTouchListener { _, ev ->
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> { boxDx = laptopTrackpadBox.x - ev.rawX; boxDy = laptopTrackpadBox.y - ev.rawY; true }
+                MotionEvent.ACTION_MOVE -> {
+                    laptopTrackpadBox.x = (ev.rawX + boxDx).coerceIn(0f, (browserWebContainer.width - laptopTrackpadBox.width).toFloat().coerceAtLeast(0f))
+                    laptopTrackpadBox.y = (ev.rawY + boxDy).coerceIn(0f, (browserWebContainer.height - laptopTrackpadBox.height).toFloat().coerceAtLeast(0f)); true
+                }
+                else -> false
+            }
+        }
+
+        // কার্সর স্পিড কন্ট্রোল
+        btnTrackpadSpeed.setOnClickListener {
+            trackpadSpeedMultiplier = when (trackpadSpeedMultiplier) {
+                1.5f -> 2.2f
+                2.2f -> 3.0f
+                else -> 1.5f
+            }
+            btnTrackpadSpeed.text = "${trackpadSpeedMultiplier}x"
+        }
+
+        // ট্র্যাকপ্যাড সাইজ কন্ট্রোল
+        btnTrackpadResize.setOnClickListener {
+            val lp = laptopTrackpadBox.layoutParams
+            val d = resources.displayMetrics.density
+            trackpadSizeStage = (trackpadSizeStage + 1) % 3
+            when (trackpadSizeStage) {
+                1 -> { lp.width = (290 * d).toInt(); lp.height = (210 * d).toInt() }
+                2 -> { lp.width = (195 * d).toInt(); lp.height = (145 * d).toInt() }
+                else -> { lp.width = (240 * d).toInt(); lp.height = (175 * d).toInt() }
+            }
+            laptopTrackpadBox.layoutParams = lp
         }
 
         var lastX = 0f; var lastY = 0f; var totalMove = 0f
@@ -573,8 +669,8 @@ class MainActivity : AppCompatActivity() {
             when (ev.action) {
                 MotionEvent.ACTION_DOWN -> { lastX = ev.x; lastY = ev.y; totalMove = 0f; true }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = (ev.x - lastX) * 1.6f
-                    val dy = (ev.y - lastY) * 1.6f
+                    val dx = (ev.x - lastX) * trackpadSpeedMultiplier
+                    val dy = (ev.y - lastY) * trackpadSpeedMultiplier
                     totalMove += kotlin.math.abs(dx) + kotlin.math.abs(dy)
                     virtualMousePointer.x = (virtualMousePointer.x + dx).coerceIn(0f, (browserWebContainer.width - 24).toFloat().coerceAtLeast(0f))
                     virtualMousePointer.y = (virtualMousePointer.y + dy).coerceIn(0f, (browserWebContainer.height - 24).toFloat().coerceAtLeast(0f))
@@ -589,9 +685,7 @@ class MainActivity : AppCompatActivity() {
             val wv = browserTabs.getOrNull(activeBrowserTab)?.webView ?: return@setOnClickListener
             val now = SystemClock.uptimeMillis()
             wv.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, virtualMousePointer.x, virtualMousePointer.y, 0))
-            clockHandler.postDelayed({
-                wv.dispatchTouchEvent(MotionEvent.obtain(now, now + 600, MotionEvent.ACTION_UP, virtualMousePointer.x, virtualMousePointer.y, 0))
-            }, 600)
+            clockHandler.postDelayed({ wv.dispatchTouchEvent(MotionEvent.obtain(now, now + 600, MotionEvent.ACTION_UP, virtualMousePointer.x, virtualMousePointer.y, 0)) }, 600)
         }
     }
 
@@ -600,8 +694,7 @@ class MainActivity : AppCompatActivity() {
         val now = SystemClock.uptimeMillis()
         val downEv = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, virtualMousePointer.x, virtualMousePointer.y, 0)
         val upEv = MotionEvent.obtain(now, now + 35, MotionEvent.ACTION_UP, virtualMousePointer.x, virtualMousePointer.y, 0)
-        wv.dispatchTouchEvent(downEv); wv.dispatchTouchEvent(upEv)
-        downEv.recycle(); upEv.recycle()
+        wv.dispatchTouchEvent(downEv); wv.dispatchTouchEvent(upEv); downEv.recycle(); upEv.recycle()
     }
 
     private fun setupBrowserControls() {
@@ -650,7 +743,8 @@ class MainActivity : AppCompatActivity() {
         viaBtnForward.setOnClickListener { browserTabs.getOrNull(activeBrowserTab)?.webView?.let { if (it.canGoForward()) it.goForward() } }
         viaBtnHome.setOnClickListener {
             val wv = browserTabs.getOrNull(activeBrowserTab)?.webView ?: return@setOnClickListener
-            browserTopBar.visibility = View.VISIBLE; viaBrowserBottomBar.visibility = View.VISIBLE
+            browserTopBar.animate().translationY(0f).setDuration(200).start()
+            viaBrowserBottomBar.animate().translationY(0f).setDuration(200).start()
             if (SmartProFeatures.isUseGoogleAsBrowserHome) wv.loadUrl("https://google.com")
             else { etBrowserUrl.setText(""); loadBrowserCleanHome(wv) }
         }
@@ -693,13 +787,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadInBrowser(input: String) {
         if (input.isEmpty()) return
-        val domain = SmartProFeatures.searchEngines[SmartProFeatures.currentSearchEngine].third
-            .removePrefix("https://").removePrefix("http://").trimEnd('/')
-        val path = if (SmartProFeatures.currentSearchEngine == 1) "/?q=" else "/search?q="
+        val base = SmartProFeatures.searchEngines[SmartProFeatures.currentSearchEngine].third
         val url = when {
             input.startsWith("http://") || input.startsWith("https://") -> input
             input.contains(".") && !input.contains(" ") -> "https://$input"
-            else -> "https://$domain$path${Uri.encode(input)}"
+            else -> "$base${Uri.encode(input)}"
         }
         browserTabs.getOrNull(activeBrowserTab)?.webView?.loadUrl(url)
     }
@@ -719,6 +811,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun createProWebView(isWebApp: Boolean, incognito: Boolean, isWindowsPc: Boolean = false): WebView {
         return WebView(this).apply {
@@ -727,17 +820,20 @@ class MainActivity : AppCompatActivity() {
             isScrollbarFadingEnabled = true
 
             if (!isWebApp) {
-                var lastToggleTime = 0L
+                val d = resources.displayMetrics.density
+                setPadding(0, (48 * d).toInt(), 0, (40 * d).toInt())
+                clipToPadding = false
+                var isBarsHidden = false
                 setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
-                    val now = System.currentTimeMillis()
-                    if (now - lastToggleTime < 350) return@setOnScrollChangeListener
                     val dy = scrollY - oldScrollY
-                    if (dy > 55 && scrollY > 240 && browserTopBar.visibility == View.VISIBLE) {
-                        lastToggleTime = now
-                        browserTopBar.visibility = View.GONE; viaBrowserBottomBar.visibility = View.GONE
-                    } else if ((dy < -35 || scrollY <= 20) && browserTopBar.visibility != View.VISIBLE) {
-                        lastToggleTime = now
-                        browserTopBar.visibility = View.VISIBLE; viaBrowserBottomBar.visibility = View.VISIBLE
+                    if (dy > 45 && scrollY > 220 && !isBarsHidden) {
+                        isBarsHidden = true
+                        browserTopBar.animate().translationY(-160f).setDuration(220).start()
+                        viaBrowserBottomBar.animate().translationY(140f).setDuration(220).start()
+                    } else if ((dy < -30 || scrollY <= 20) && isBarsHidden) {
+                        isBarsHidden = false
+                        browserTopBar.animate().translationY(0f).setDuration(220).start()
+                        viaBrowserBottomBar.animate().translationY(0f).setDuration(220).start()
                     }
                 }
             }
@@ -834,6 +930,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { createNewBrowserTab(null, false, true) }
         })
     }
+
     private fun createNewBrowserTab(url: String?, incognito: Boolean, isPc: Boolean) {
         val wv = createProWebView(false, incognito, isPc)
         browserTabs.add(BrowserTab(wv, incognito, isPc))
@@ -923,6 +1020,7 @@ class MainActivity : AppCompatActivity() {
         }
         renderSavedWebApps()
     }
+
     private fun openWebAppInTab(name: String, url: String, forceDesktop: Boolean, isClone: Boolean) {
         val exist = activeWebApps.indexOfFirst { it.name == name && it.url == url }
         if (exist != -1) { selectWebAppTab(exist); return }
@@ -951,6 +1049,7 @@ class MainActivity : AppCompatActivity() {
         for (i in 0 until arr.length()) if (arr.getJSONObject(i).getString("url") == url) return
         arr.put(JSONObject().put("name", name).put("url", url))
         prefs.edit().putString("pro_webapps", arr.toString()).apply()
+        SmartCloudBackup.syncSelectedToFirebase(this, isBn, false)
     }
 
     private fun renderSavedWebApps() {
@@ -966,6 +1065,7 @@ class MainActivity : AppCompatActivity() {
                 setOnLongClickListener {
                     SmartProFeatures.showDarkOptionSheet(this@MainActivity, name, listOf(if (isBn) "মুছে ফেলুন" else "Remove"), -1) {
                         arr.remove(i); prefs.edit().putString("pro_webapps", arr.toString()).apply(); renderSavedWebApps()
+                        SmartCloudBackup.syncSelectedToFirebase(this@MainActivity, isBn, false)
                     }; true
                 }
             }
@@ -997,14 +1097,14 @@ class MainActivity : AppCompatActivity() {
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(bgHex) }
         canvas.drawRoundRect(0f, 0f, 120f, 120f, 32f, 32f, paint)
         val txtPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE; textSize = 54f; textAlign = android.graphics.Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD
+            color = Color.WHITE; textSize = 54f; textAlign = android.graphics.Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD
         }
         canvas.drawText(letter, 60f, 76f, txtPaint)
         imageView.setImageBitmap(bmp)
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun setupHideable3ButtonNav() {
+    private fun setupCornerOrb3ButtonNav() {
         sysBtnBack.setOnClickListener { handleSmartBack() }
         sysBtnHome.setOnClickListener {
             if (smartVideoPlayer.isPlayingFullScreen()) smartVideoPlayer.minimizeToFloating()
@@ -1017,20 +1117,45 @@ class MainActivity : AppCompatActivity() {
         }
         sysBtnHideNav.setOnClickListener {
             androidSystemNavBar.visibility = View.GONE
-            navBarSwipeTrigger.visibility = View.VISIBLE
-            Toast.makeText(this, if (isBn) "নিচ থেকে উপরে সোয়াইপ করলে বার ফিরে আসবে" else "Swipe up from bottom to show bar", Toast.LENGTH_SHORT).show()
+            navCornerOrb.visibility = View.VISIBLE
+            val isLeft = prefs.getBoolean("nav_orb_left", false)
+            val lp = navCornerOrb.layoutParams as FrameLayout.LayoutParams
+            lp.gravity = Gravity.BOTTOM or (if (isLeft) Gravity.START else Gravity.END)
+            navCornerOrb.layoutParams = lp
         }
-        var trigY = 0f
-        navBarSwipeTrigger.setOnTouchListener { _, ev ->
+
+        // গ্লোব-সাইজের Corner Orb ড্র্যাগ করে বাম বা ডান কোণায় নেওয়া ও এক ট্যাপে বার ফেরানো
+        var orbDownX = 0f; var orbDownY = 0f; var orbMoving = false
+        navCornerOrb.setOnTouchListener { v, ev ->
             when (ev.action) {
-                MotionEvent.ACTION_DOWN -> { trigY = ev.rawY; true }
-                MotionEvent.ACTION_UP -> {
-                    if (trigY - ev.rawY > 25f) { androidSystemNavBar.visibility = View.VISIBLE; navBarSwipeTrigger.visibility = View.GONE }
+                MotionEvent.ACTION_DOWN -> { orbDownX = ev.rawX; orbDownY = ev.rawY; orbMoving = false; true }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = ev.rawX - orbDownX; val dy = ev.rawY - orbDownY
+                    if (kotlin.math.abs(dx) > 15f || kotlin.math.abs(dy) > 15f) {
+                        orbMoving = true
+                        v.translationX = dx; v.translationY = dy
+                    }
                     true
                 }
-                else -> true
+                MotionEvent.ACTION_UP -> {
+                    if (orbMoving) {
+                        val screenW = resources.displayMetrics.widthPixels
+                        val goLeft = ev.rawX < screenW / 2f
+                        prefs.edit().putBoolean("nav_orb_left", goLeft).apply()
+                        v.translationX = 0f; v.translationY = 0f
+                        val lp = v.layoutParams as FrameLayout.LayoutParams
+                        lp.gravity = Gravity.BOTTOM or (if (goLeft) Gravity.START else Gravity.END)
+                        v.layoutParams = lp
+                    } else {
+                        androidSystemNavBar.visibility = View.VISIBLE
+                        navCornerOrb.visibility = View.GONE
+                    }
+                    true
+                }
+                else -> false
             }
         }
+
         btnClearAllRecents.setOnClickListener {
             browserTabs.forEach { it.webView.destroy() }; browserTabs.clear(); activeBrowserTab = -1
             activeWebApps.forEach { it.webView.destroy() }; activeWebApps.clear(); currentWebAppIndex = -1
@@ -1038,6 +1163,7 @@ class MainActivity : AppCompatActivity() {
             recentsOverlaySection.visibility = View.GONE; switchMode(0)
         }
     }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun showHorizontalCardRecents() {
         recentsCardsRow.removeAllViews()
@@ -1143,6 +1269,7 @@ class MainActivity : AppCompatActivity() {
         val arr = JSONArray(prefs.getString("pro_bookmarks", "[]"))
         arr.put(JSONObject().put("title", tab.webView.title ?: u).put("url", u))
         prefs.edit().putString("pro_bookmarks", arr.toString()).apply()
+        SmartCloudBackup.syncSelectedToFirebase(this, isBn, false)
         Toast.makeText(this, if (isBn) "বুকমার্ক সেভ হয়েছে" else "Bookmarked!", Toast.LENGTH_SHORT).show()
     }
 
@@ -1204,3 +1331,4 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() { super.onPause(); CookieManager.getInstance().flush() }
     override fun onDestroy() { clockHandler.removeCallbacksAndMessages(null); smartVideoPlayer.releasePlayer(); super.onDestroy() }
 }
+a

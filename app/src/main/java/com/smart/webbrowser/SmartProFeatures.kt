@@ -577,4 +577,46 @@ object SmartProFeatures {
 
         scroll.addView(root); dialog.setContentView(scroll); dialog.show()
     }
+        fun showSoulBrowserContextMenu(
+        activity: MainActivity,
+        isBn: Boolean,
+        targetUrl: String,
+        isImage: Boolean,
+        onOpenNewTab: (url: String, incognito: Boolean) -> Unit,
+        onPreviewUrl: (url: String) -> Unit
+    ) {
+        if (targetUrl.isEmpty() || !targetUrl.startsWith("http")) return
+        val opts = mutableListOf(
+            if (isBn) "👁 প্রিভিউ দেখুন (Preview)" else "👁 Preview Page",
+            if (isBn) "➕ নতুন ট্যাবে খুলুন (New Tab)" else "➕ Open in New Tab",
+            if (isBn) "🕵 প্রাইভেট ট্যাবে খুলুন (Incognito)" else "🕵 Open in Incognito Tab",
+            if (isBn) "📋 লিংক কপি করুন (Copy URL)" else "📋 Copy URL",
+            if (isBn) "📤 লিংক শেয়ার করুন (Share URL)" else "📤 Share URL"
+        )
+        if (isImage) {
+            opts.add(if (isBn) "⬇ ছবি ডাউনলোড করুন (Download Image)" else "⬇ Download Image")
+        }
+
+        showDarkOptionSheet(activity, targetUrl.take(48), opts, -1) { idx ->
+            when (idx) {
+                0 -> onPreviewUrl(targetUrl)
+                1 -> onOpenNewTab(targetUrl, false)
+                2 -> onOpenNewTab(targetUrl, true)
+                3 -> {
+                    (activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                        .setPrimaryClip(ClipData.newPlainText("URL", targetUrl))
+                    Toast.makeText(activity, if (isBn) "লিংক কপি হয়েছে" else "URL Copied", Toast.LENGTH_SHORT).show()
+                }
+                4 -> {
+                    val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(android.content.Intent.EXTRA_TEXT, targetUrl)
+                    }
+                    activity.startActivity(android.content.Intent.createChooser(share, "Share URL"))
+                }
+                5 -> SmartDownloadManager.startInAppDownload(activity, isBn, targetUrl, "", "image/jpeg")
+            }
+        }
+    }
+
 }

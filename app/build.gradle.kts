@@ -51,7 +51,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
     implementation("androidx.media3:media3-datasource-okhttp:1.4.1")
-    implementation("io.github.anilbeesetti:nextlib-media3ext:1.4.1-0.8.2")
-    implementation("io.github.anilbeesetti:nextlib-mediainfo:1.4.1-0.8.2")
+        implementation("io.github.anilbeesetti:nextlib-media3ext:1.7.1-0.9.0")
+    implementation("io.github.anilbeesetti:nextlib-mediainfo:1.7.1-0.9.0")
+
 
 }

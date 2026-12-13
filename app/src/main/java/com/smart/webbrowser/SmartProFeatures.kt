@@ -59,13 +59,15 @@ object SmartProFeatures {
     var activeProxyHost = ""
     var activeProxyPort = ""
 
-    val searchEngines = listOf(
-        Triple("Google", "G", "https://google.com"),
-        Triple("DuckDuckGo", "D", "https://duckduckgo.com"),
-        Triple("Bing", "B", "https://bing.com"),
-        Triple("Brave Search", "Br", "https://brave.com"),
-        Triple("Yahoo", "Y", "https://yahoo.com")
+        val searchEngines = listOf(
+        Triple("Google", "G", Uri.Builder().scheme("https").authority("google.com").appendPath("search").build().toString() + "?q="),
+        Triple("DuckDuckGo", "D", Uri.Builder().scheme("https").authority("duckduckgo.com").build().toString() + "/?q="),
+        Triple("Bing", "B", Uri.Builder().scheme("https").authority("bing.com").appendPath("search").build().toString() + "?q="),
+        Triple("Brave Search", "Br", Uri.Builder().scheme("https").authority("brave.com").appendPath("search").build().toString() + "?q="),
+        Triple("Yahoo", "Y", Uri.Builder().scheme("https").authority("yahoo.com").appendPath("search").build().toString() + "?p=")
     )
+
+
 
     val themes = listOf(
         Triple("Obsidian Dark", "#121316", "#3B82F6"),

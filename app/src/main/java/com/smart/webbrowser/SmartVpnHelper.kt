@@ -3,6 +3,8 @@ package com.smart.webbrowser
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -14,54 +16,64 @@ import android.widget.Toast
 object SmartVpnHelper {
     const val WARP_PKG = "com.cloudflare.onedotonedotonedotone"
     var isAutoTogglePending = false
-    private var returnToAppCallback: (() -> Unit)? = null
+    private var returnCallback: (() -> Unit)? = null
 
-    fun isAccessibilityEnabled(context: Context): Boolean {
-        val expected = "${context.packageName}/${SmartWarpAutoService::class.java.canonicalName}"
-        val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
-        return enabled.contains(expected)
+    fun isVpnActive(context: Context): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
     }
 
-    fun toggle1111VpnInvisible(activity: MainActivity, isBn: Boolean) {
-        val launchIntent = activity.packageManager.getLaunchIntentForPackage(WARP_PKG)
-        if (launchIntent == null) {
-            Toast.makeText(activity, if (isBn) "আগে Play Store থেকে 1.1.1.1 অ্যাপ ইনস্টল করুন" else "Install 1.1.1.1 app first", Toast.LENGTH_LONG).show()
+    fun isAccessibilityEnabled(context: Context): Boolean {
+        val exp = "${context.packageName}/${SmartWarpAutoService::class.java.canonicalName}"
+        val en = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        return en.contains(exp)
+    }
+    fun toggle1111VpnInvisible(activity: MainActivity, isBn: Boolean, onDone: () -> Unit = {}) {
+        val launch = activity.packageManager.getLaunchIntentForPackage(WARP_PKG)
+        if (launch == null) {
+            Toast.makeText(activity, "Install 1.1.1.1 WARP first", Toast.LENGTH_LONG).show()
             try {
-                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$WARP_PKG")))
+                val mkt = Uri.Builder().scheme("market").authority("details")
+                    .appendQueryParameter("id", WARP_PKG).build()
+                activity.startActivity(Intent(Intent.ACTION_VIEW, mkt))
             } catch (_: Exception) {}
             return
         }
-
         if (!isAccessibilityEnabled(activity)) {
-            Toast.makeText(activity, if (isBn) "অটো-কানেক্টের জন্য SmartWeb Accessibility চালু করুন" else "Enable SmartWeb Accessibility for 1-Tap Auto-Connect", Toast.LENGTH_LONG).show()
+            Toast.makeText(activity, "Enable SmartWeb Accessibility first", Toast.LENGTH_LONG).show()
             activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             return
         }
-
         isAutoTogglePending = true
-        returnToAppCallback = {
-            val backIntent = Intent(activity, MainActivity::class.java).apply {
+        returnCallback = {
+            val back = Intent(activity, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             }
-            activity.startActivity(backIntent)
+            activity.startActivity(back)
             activity.overridePendingTransition(0, 0)
+            Handler(Looper.getMainLooper()).postDelayed({ onDone() }, 600)
         }
-
-        launchIntent.addFlags(
+        launch.addFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK or
-            Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or
-            Intent.FLAG_ACTIVITY_NO_ANIMATION
+                Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or
+                Intent.FLAG_ACTIVITY_NO_HISTORY or
+                Intent.FLAG_ACTIVITY_NO_ANIMATION
         )
-        activity.startActivity(launchIntent)
+        activity.startActivity(launch)
         activity.overridePendingTransition(0, 0)
     }
 
-    fun onWarpClickedAndReturn() {
+    fun onWarpToggled() {
         isAutoTogglePending = false
         Handler(Looper.getMainLooper()).postDelayed({
-            returnToAppCallback?.invoke()
-            returnToAppCallback = null
-        }, 350)
+            returnCallback?.invoke()
+            returnCallback = null
+        }, 120)
     }
 }
 
@@ -70,25 +82,24 @@ class SmartWarpAutoService : AccessibilityService() {
         if (!SmartVpnHelper.isAutoTogglePending) return
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != SmartVpnHelper.WARP_PKG) return
-
-        if (clickSwitchNode(root)) {
-            SmartVpnHelper.onWarpClickedAndReturn()
-        }
+        if (findAndClickWarpSwitch(root)) SmartVpnHelper.onWarpToggled()
     }
 
-    private fun clickSwitchNode(node: AccessibilityNodeInfo?): Boolean {
+    private fun findAndClickWarpSwitch(node: AccessibilityNodeInfo?): Boolean {
         if (node == null) return false
         val cls = node.className?.toString() ?: ""
-        if ((cls.contains("Switch") || cls.contains("Toggle") || node.isCheckable) && node.isClickable) {
+        val hint = "${node.text ?: ""} ${node.contentDescription ?: ""}".lowercase()
+        val match = cls.contains("Switch") || cls.contains("Toggle") || node.isCheckable ||
+            hint.contains("connect") || hint.contains("disconnect") || hint.contains("warp")
+        if (node.isClickable && match) {
             node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             return true
         }
         for (i in 0 until node.childCount) {
-            if (clickSwitchNode(node.getChild(i))) return true
+            if (findAndClickWarpSwitch(node.getChild(i))) return true
         }
         return false
     }
 
     override fun onInterrupt() {}
 }
-

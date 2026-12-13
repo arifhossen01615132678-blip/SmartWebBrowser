@@ -1,58 +1,46 @@
 package com.smart.webbrowser
 
-import android.app.AlertDialog
+import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.graphics.*
-import android.graphics.drawable.BitmapDrawable
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
-import android.print.PrintAttributes
-import android.print.PrintManager
-import android.text.InputType
-import android.view.*
-import android.webkit.*
+import android.view.Gravity
+import android.view.ViewGroup
+import android.view.Window
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
 import android.widget.*
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricPrompt
-import androidx.core.content.ContextCompat
-import androidx.core.graphics.PathParser
-import androidx.webkit.*
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
-import okhttp3.dnsoverhttps.DnsOverHttps
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
-import java.net.InetAddress
 
 object SmartProFeatures {
     const val WINDOWS_11_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0"
-    var isAdBlockEnabled = true; var isDoHEnabled = true; var isDesktopMode = false; var isNightMode = false
-    var isJavaScriptEnabled = true; var isCookiesEnabled = true; var isAppLockEnabled = false
-    var isUseGoogleAsBrowserHome = false; var isPopupBlockEnabled = true; var webTextZoom = 100
-    var currentSearchEngine = 0; var currentThemeIndex = 0; var appFontStyleIndex = 0
-    var activeProxyHost = ""; var activeProxyPort = ""
-    val searchEngines = listOf(
-        Triple("Google", "G", Uri.Builder().scheme("https").authority("google.com").appendPath("search").build().toString() + "?q="),
-        Triple("DuckDuckGo", "D", Uri.Builder().scheme("https").authority("duckduckgo.com").build().toString() + "/?q="),
-        Triple("Bing", "B", Uri.Builder().scheme("https").authority("bing.com").appendPath("search").build().toString() + "?q=")
-    )
-    val themes = listOf(
-        Triple("Obsidian Dark", "#121316", "#3B82F6"),
-        Triple("AMOLED Pure Black", "#000000", "#10B981"),
-        Triple("Midnight Slate", "#0F172A", "#38BDF8")
-    )
-    private val adDomains = setOf("doubleclick.net", "googlesyndication.com", "googleadservices.com", "adnxs.com", "taboola.com", "outbrain.com", "popads.net", "propellerads.com", "adsterra.com", "exoclick.com", "juicyads.com", "mgid.com")
+    var isAdBlockEnabled = true
+    var isDesktopMode = false
+    var isNightMode = false
+    var currentThemeIndex = 0
 
+    val themes = listOf(
+        Triple("Obsidian Dark", "#0D0F14", "#38BDF8"),
+        Triple("AMOLED Pure Black", "#000000", "#10B981"),
+        Triple("Midnight Slate", "#0F172A", "#60A5FA")
+    )
+    private val adDomains = setOf(
+        "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+        "adnxs.com", "taboola.com", "outbrain.com", "popads.net", "adsterra.com"
+    )
     fun getSpecialCode(context: Context): String =
-        context.getSharedPreferences("smartweb_pro_prefs", Context.MODE_PRIVATE).getString("special_backup_code", "") ?: ""
+        context.getSharedPreferences("smartweb_pro_prefs", Context.MODE_PRIVATE)
+            .getString("special_backup_code", "") ?: ""
 
     fun saveSpecialCode(context: Context, code: String) {
         val clean = code.trim()
@@ -62,44 +50,114 @@ object SmartProFeatures {
             .apply()
     }
 
+    fun makeMinimalCard(bgHex: String, radiusDp: Float = 16f, strokeHex: String? = null): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusDp * 2.5f
+            setColor(Color.parseColor(bgHex))
+            if (strokeHex != null) setStroke(2, Color.parseColor(strokeHex))
+        }
+
     fun requireSpecialCodeOnLaunch(activity: MainActivity, isBn: Boolean, onUnlocked: () -> Unit) {
         val saved = getSpecialCode(activity)
-        val isFirst = saved.isEmpty()
-        val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(44, 24, 44, 12) }
-        val et = EditText(activity).apply {
-            hint = if (isFirst) (if (isBn) "নতুন Special Code দিন (Firebase ব্যাকআপসহ)" else "Create Special Code (Firebase Sync)") else (if (isBn) "Special Code দিন" else "Enter Special Code")
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; setSingleLine(true)
-        }
-        box.addView(et)
-        val dlg = AlertDialog.Builder(activity)
-            .setTitle(if (isFirst) (if (isBn) "Special Code সেটআপ" else "Setup Special Code") else (if (isBn) "অ্যাপ আনলক করুন" else "Unlock App"))
-            .setView(box).setCancelable(false)
-            .setPositiveButton(if (isFirst) "Save & Open" else "Unlock", null).create()
-        dlg.setOnShowListener {
-            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val inp = et.text.toString().trim()
-                if (isFirst && inp.length >= 4) { saveSpecialCode(activity, inp); dlg.dismiss(); onUnlocked() }
-                else if (!isFirst && inp == saved) { dlg.dismiss(); onUnlocked() }
-                else et.error = if (isBn) "সঠিক কোড দিন (কমপক্ষে ৪ অক্ষর)" else "Invalid Special Code"
+        showDarkNumpadDialog(
+            activity = activity,
+            title = if (saved.isEmpty()) "Set Special Code" else "Unlock App",
+            subtitle = if (saved.isEmpty()) "Minimum 4 digits for first setup" else "Enter your Special Code"
+        ) { code, dlg, errView ->
+            if (saved.isEmpty()) {
+                if (code.length < 4) errView.text = "Enter at least 4 digits"
+                else { saveSpecialCode(activity, code); dlg.dismiss(); onUnlocked() }
+            } else {
+                if (code == saved) { dlg.dismiss(); onUnlocked() }
+                else errView.text = "Incorrect Special Code"
             }
         }
+    }
+    fun showDarkNumpadDialog(
+        activity: MainActivity,
+        title: String,
+        subtitle: String,
+        onSubmit: (String, Dialog, TextView) -> Unit
+    ) {
+        val dlg = Dialog(activity)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.setCancelable(false)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val card = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = makeMinimalCard("#111622", 20f, "#38BDF8")
+            setPadding(42, 42, 42, 36)
+        }
+        card.addView(TextView(activity).apply {
+            text = title; setTextColor(Color.WHITE); textSize = 19f
+        })
+        card.addView(TextView(activity).apply {
+            text = subtitle; setTextColor(Color.parseColor("#94A3B8")); textSize = 12.5f
+            setPadding(0, 6, 0, 18)
+        })
+        val dots = TextView(activity).apply {
+            text = "○  ○  ○  ○"; setTextColor(Color.parseColor("#38BDF8")); textSize = 20f
+            setPadding(0, 4, 0, 6)
+        }
+        val err = TextView(activity).apply {
+            text = ""; setTextColor(Color.parseColor("#F87171")); textSize = 12f
+            setPadding(0, 0, 0, 12)
+        }
+        card.addView(dots); card.addView(err)
+
+        val buf = StringBuilder()
+        fun refreshDots() {
+            val total = maxOf(4, buf.length)
+            dots.text = (0 until total).joinToString("  ") { if (it < buf.length) "●" else "○" }
+        }
+        val rows = listOf(
+            listOf("1", "2", "3"),
+            listOf("4", "5", "6"),
+            listOf("7", "8", "9"),
+            listOf("DEL", "0", "OK")
+        )
+        rows.forEach { r ->
+            val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+            r.forEach { key ->
+                val bg = if (key == "OK") "#2563EB" else if (key == "DEL") "#2B1D24" else "#1B2230"
+                val btn = TextView(activity).apply {
+                    text = key; setTextColor(Color.WHITE); textSize = 15f; gravity = Gravity.CENTER
+                    background = makeMinimalCard(bg, 12f)
+                    layoutParams = LinearLayout.LayoutParams(170, 108).apply { setMargins(8, 8, 8, 8) }
+                    setOnClickListener {
+                        err.text = ""
+                        when (key) {
+                            "DEL" -> if (buf.isNotEmpty()) buf.deleteCharAt(buf.length - 1)
+                            "OK" -> onSubmit(buf.toString(), dlg, err)
+                            else -> if (buf.length < 10) buf.append(key)
+                        }
+                        refreshDots()
+                    }
+                }
+                row.addView(btn)
+            }
+            card.addView(row)
+        }
+        dlg.setContentView(card)
         dlg.show()
     }
-
     fun showChangeSpecialCodeDialog(activity: MainActivity, isBn: Boolean) {
-        val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(44, 24, 44, 12) }
-        val etOld = EditText(activity).apply { hint = if (isBn) "বর্তমান Special Code" else "Current Special Code"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
-        val etNew = EditText(activity).apply { hint = if (isBn) "নতুন Special Code" else "New Special Code"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
-        box.addView(etOld); box.addView(etNew)
-        AlertDialog.Builder(activity).setTitle(if (isBn) "Special Code পরিবর্তন" else "Change Special Code").setView(box)
-            .setPositiveButton("Update") { _, _ ->
-                if (etOld.text.toString().trim() == getSpecialCode(activity) && etNew.text.toString().trim().length >= 3) {
-                    saveSpecialCode(activity, etNew.text.toString().trim())
-                    SmartCloudBackup.syncSelectedToFirebase(activity, isBn, false)
-                    Toast.makeText(activity, "Special Code Updated!", Toast.LENGTH_SHORT).show()
-                } else Toast.makeText(activity, "Invalid Code!", Toast.LENGTH_SHORT).show()
-            }.setNegativeButton("Cancel", null).show()
+        val saved = getSpecialCode(activity)
+        showDarkNumpadDialog(activity, "Current Special Code", "Verify existing code first") { cur, d1, e1 ->
+            if (saved.isNotEmpty() && cur != saved) { e1.text = "Incorrect code"; return@showDarkNumpadDialog }
+            d1.dismiss()
+            showDarkNumpadDialog(activity, "New Special Code", "Enter at least 4 digits") { nw, d2, e2 ->
+                if (nw.length < 4) { e2.text = "Minimum 4 digits"; return@showDarkNumpadDialog }
+                saveSpecialCode(activity, nw)
+                d2.dismiss()
+                Toast.makeText(activity, "Special Code updated", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
+
     fun shouldBlockAd(host: String?): Boolean {
         if (!isAdBlockEnabled || host.isNullOrEmpty()) return false
         val h = host.lowercase()
@@ -109,22 +167,18 @@ object SmartProFeatures {
     fun emptyResponse(): WebResourceResponse =
         WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
 
-    fun applyNativeDarkMode(webView: WebView?, enable: Boolean) {
-        val wv = webView ?: return
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-            WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, enable)
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            @Suppress("DEPRECATION")
-            wv.settings.forceDark = if (enable) WebSettings.FORCE_DARK_ON else WebSettings.FORCE_DARK_OFF
-        }
-    }
-
     fun injectSmartWebScripts(webView: WebView?, isWebApp: Boolean, isDesktop: Boolean, lastCopied: String) {
         val wv = webView ?: return
         val vp = if (isDesktop) "var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m);}m.content='width=1280';" else ""
+        val bgAudio = "try{Object.defineProperty(document,'hidden',{get:function(){return false;},configurable:true});Object.defineProperty(document,'visibilityState',{get:function(){return 'visible';},configurable:true});document.addEventListener('visibilitychange',function(e){e.stopImmediatePropagation();},true);}catch(e){}"
         val adHide = if (isAdBlockEnabled) "document.querySelectorAll('ins.adsbygoogle,.ad-banner,.adsbox').forEach(function(e){e.remove();});" else ""
-        wv.evaluateJavascript("(function(){try{$vp $adHide}catch(e){}})();", null)
-        applyNativeDarkMode(wv, isNightMode)
+        wv.evaluateJavascript("(function(){try{$vp $bgAudio $adHide}catch(e){}})();", null)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, isNightMode)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            @Suppress("DEPRECATION")
+            wv.settings.forceDark = if (isNightMode) WebSettings.FORCE_DARK_ON else WebSettings.FORCE_DARK_OFF
+        }
     }
 
     fun pasteAtCursorOrFocused(webView: WebView?, text: String, relX: Float, relY: Float, autoEnter: Boolean) {
@@ -147,34 +201,29 @@ object SmartProFeatures {
         val host = Uri.parse(url).host ?: return defaultVal
         return context.getSharedPreferences("smartweb_site_profiles", Context.MODE_PRIVATE).getString("${host}_$key", defaultVal) ?: defaultVal
     }
-    fun makeMinimalCard(bgHex: String, radiusDp: Float = 16f): GradientDrawable =
-        GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = radiusDp * 2.5f
-            setColor(Color.parseColor(bgHex))
-        }
 
     fun showDarkOptionSheet(activity: MainActivity, title: String, items: List<String>, selectedIdx: Int, onSelect: (Int) -> Unit) {
         val openedAt = System.currentTimeMillis()
         val dialog = BottomSheetDialog(activity)
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#13151B"))
+            setBackgroundColor(Color.parseColor("#111622"))
             setPadding(28, 26, 28, 30)
         }
-        root.addView(TextView(activity).apply { text = title; setTextColor(Color.WHITE); textSize = 17f; setPadding(4, 0, 0, 18) })
+        root.addView(TextView(activity).apply { text = title; setTextColor(Color.WHITE); textSize = 16.5f; setPadding(4, 0, 0, 18) })
         items.forEachIndexed { idx, label ->
             val isSel = idx == selectedIdx
             root.addView(TextView(activity).apply {
                 text = if (isSel) "✓  $label" else label
                 setTextColor(if (isSel) Color.parseColor("#38BDF8") else Color.parseColor("#F1F5F9"))
-                textSize = 14.5f
-                background = makeMinimalCard(if (isSel) "#1E293B" else "#1B1E26", 13f)
+                textSize = 14f
+                background = makeMinimalCard(if (isSel) "#1E293B" else "#19202E", 13f)
                 setPadding(26, 22, 26, 22)
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 10 }
                 setOnClickListener {
-                    if (System.currentTimeMillis() - openedAt < 320) return@setOnClickListener
-                    dialog.dismiss(); onSelect(idx)
+                    if (System.currentTimeMillis() - openedAt < 350) return@setOnClickListener
+                    dialog.dismiss()
+                    onSelect(idx)
                 }
             })
         }
@@ -182,30 +231,19 @@ object SmartProFeatures {
         dialog.show()
     }
 
-    fun showSoulBrowserContextMenu(activity: MainActivity, isBn: Boolean, targetUrl: String, isImage: Boolean, onOpenNewTab: (String, Boolean) -> Unit, onPreviewUrl: (String) -> Unit) {
-        if (!targetUrl.startsWith("http")) return
-        val opts = mutableListOf("Preview", "Open in New Tab", "Open in Incognito", "Copy URL")
-        if (isImage) opts.add("Download Image")
-        showDarkOptionSheet(activity, targetUrl.take(44), opts, -1) { idx ->
-            when (idx) {
-                0 -> onPreviewUrl(targetUrl)
-                1 -> onOpenNewTab(targetUrl, false)
-                2 -> onOpenNewTab(targetUrl, true)
-                3 -> (activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("URL", targetUrl))
-                4 -> SmartDownloadManager.startInAppDownload(activity, isBn, targetUrl, "", "image/jpeg")
-            }
-        }
-    }
-
     fun showGlobalHomeSettings(activity: MainActivity, isBn: Boolean, onPickWallpaper: () -> Unit, onChanged: () -> Unit) {
-        val opts = listOf("Change Special Code (4+ chars)", "Cloud Backup (Firebase)", "Wallpaper (Online / Gallery)", "Theme Color", "Language (BN / EN)")
-        showDarkOptionSheet(activity, if (isBn) "অ্যাপ সেটিংস" else "App Settings", opts, -1) { w ->
+        val opts = listOf("Change Special Code", "Cloud Backup", "Wallpaper", "Theme Color", "Language")
+        showDarkOptionSheet(activity, "App Settings", opts, -1) { w ->
             when (w) {
                 0 -> showChangeSpecialCodeDialog(activity, isBn)
                 1 -> SmartCloudBackup.showCloudBackupSheet(activity, isBn) { onChanged() }
                 2 -> onPickWallpaper()
-                3 -> { currentThemeIndex = (currentThemeIndex + 1) % themes.size; onChanged() }
-                4 -> activity.toggleGlobalLanguageFromSettings()
+                3 -> showDarkOptionSheet(activity, "Select Theme", themes.map { it.first }, currentThemeIndex) { t ->
+                    currentThemeIndex = t; onChanged()
+                }
+                4 -> showDarkOptionSheet(activity, "Select Language", listOf("English", "Bangla"), if (isBn) 1 else 0) { l ->
+                    if ((l == 1) != isBn) activity.toggleGlobalLanguageFromSettings()
+                }
             }
         }
     }

@@ -328,7 +328,7 @@ class SmartVideoPlayer(
         root.addView(btnRow); dialog.setContentView(root); dialog.show()
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
+        @SuppressLint("SetJavaScriptEnabled")
     fun smartResolveAndPlay(rawUrl: String, asFloating: Boolean) {
         var target = rawUrl.trim()
         if (!target.startsWith("http://") && !target.startsWith("https://") && !target.startsWith("content://") && !target.startsWith("file://")) target = "https://$target"
@@ -338,7 +338,7 @@ class SmartVideoPlayer(
 
         val ytId = extractYouTubeId(target)
         if (ytId != null) {
-            val ytEmbed = Uri.Builder().scheme("https").authority("https://youtube-nocookie.com").appendPath("embed").appendPath(ytId).appendQueryParameter("autoplay", "1").appendQueryParameter("playsinline", "1").build().toString()
+            val ytEmbed = Uri.Builder().scheme("https").authority("youtube-nocookie.com").appendPath("embed").appendPath(ytId).appendQueryParameter("autoplay", "1").appendQueryParameter("playsinline", "1").build().toString()
             playHybridWebEmbed(ytEmbed, "YouTube Video", asFloating)
             return
         }
@@ -350,27 +350,37 @@ class SmartVideoPlayer(
             return
         }
 
-        Toast.makeText(activity, if (isBn) "ভিডিও স্ট্রিম খোঁজা হচ্ছে..." else "Extracting video stream...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(activity, if (isBn) "আসল ভিডিও স্ট্রিম খোঁজা হচ্ছে..." else "Extracting video stream...", Toast.LENGTH_SHORT).show()
         var firstStarted = false
         val snifferWv = WebView(activity).apply {
             settings.javaScriptEnabled = true; settings.domStorageEnabled = true
-            settings.mediaPlaybackRequiresUserGesture = true
+            settings.mediaPlaybackRequiresUserGesture = false
             settings.userAgentString = SmartProFeatures.WINDOWS_11_UA
         }
         val finishTimer = Runnable {
             snifferWv.stopLoading(); snifferWv.destroy()
-            if (!firstStarted) playHybridWebEmbed(target, Uri.parse(target).host ?: "Web Player", asFloating)
+            if (!firstStarted) {
+                android.app.AlertDialog.Builder(activity)
+                    .setTitle(if (isBn) "ডাইরেক্ট স্ট্রিম পাওয়া যায়নি" else "Direct Stream Protected")
+                    .setMessage(if (isBn) "এই সাইটটি সরাসরি লিংক হাইড করে রেখেছে। ব্রাউজারে পেজটি ওপেন করে প্লে বাটনে চাপলেই নিচের কমলা স্নিফার বাটনে ভিডিওটি চলে আসবে!" else "Open in browser and tap play to capture via the floating sniffer button.")
+                    .setPositiveButton(if (isBn) "ব্রাউজারে খুলুন" else "Open in Browser") { _, _ ->
+                        activity.openUrlInMainBrowserFromPlayer(target)
+                    }
+                    .setNegativeButton(if (isBn) "বন্ধ করুন" else "Close", null)
+                    .show()
+            }
         }
-        uiHandler.postDelayed(finishTimer, 11000)
+        uiHandler.postDelayed(finishTimer, 12000)
 
         snifferWv.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 val js = """
                     (function(){
-                        document.querySelectorAll('video,audio').forEach(function(v){v.muted=true;v.pause();});
-                        document.querySelectorAll('button,.play,.btn-play,[class*="play"]').forEach(function(b){try{b.click();}catch(e){}});
+                        document.querySelectorAll('video,audio').forEach(function(v){v.muted=true;});
+                        document.querySelectorAll('button,.play,.btn-play,[class*="play"],iframe').forEach(function(b){try{if(b.tagName!=='IFRAME')b.click();}catch(e){}});
                         var html = document.documentElement.innerHTML;
                         var m = html.match(/https?:\/\/[^"'\s\\]+\.(mp4|m3u8)[^"'\s\\]*/gi) || [];
+                        document.querySelectorAll('video,source').forEach(function(el){if(el.src && el.src.startsWith('http')) m.push(el.src);});
                         return JSON.stringify(m);
                     })();
                 """.trimIndent()
@@ -387,6 +397,7 @@ class SmartVideoPlayer(
                         }
                         if (extractedPlaylist.isNotEmpty() && !firstStarted) {
                             firstStarted = true; currentTitle = extractedPlaylist[0].title
+                            uiHandler.removeCallbacks(finishTimer)
                             startExoPlayback(extractedPlaylist[0].url, asFloating)
                         }
                     } catch (_: Exception) {}
@@ -404,6 +415,7 @@ class SmartVideoPlayer(
                         }
                         if (!firstStarted) {
                             firstStarted = true; currentTitle = extractedPlaylist[0].title
+                            uiHandler.removeCallbacks(finishTimer)
                             startExoPlayback(extractedPlaylist[0].url, asFloating)
                         }
                     }
@@ -413,6 +425,7 @@ class SmartVideoPlayer(
         }
         snifferWv.loadUrl(target)
     }
+
 
     private fun extractYouTubeId(url: String): String? {
         val m = Regex("""(?:youtube\.com/watch\?v=|youtu\.be/|youtube\.com/embed/|youtube\.com/shorts/)([a-zA-Z0-9_-]{11})""").find(url)

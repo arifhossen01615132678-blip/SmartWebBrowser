@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://android.com"
     android:id="@+id/rootContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -28,7 +28,7 @@
             android:layout_height="0dp"
             android:layout_weight="1">
 
-            <!-- মোড ০: মাল্টি-পেজ HyperOS লঞ্চার হোম স্ক্রিন -->
+            <!-- মোড ০: মাল্টি-পেজ লঞ্চার হোম স্ক্রিন -->
             <FrameLayout
                 android:id="@+id/launcherHomeSection"
                 android:layout_width="match_parent"
@@ -38,10 +38,10 @@
                 android:paddingBottom="10dp">
 
                 <LinearLayout
-                    android:id="@+id/draggableHomeWidget"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_gravity="top"
+                    android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <LinearLayout
@@ -58,7 +58,7 @@
                             android:includeFontPadding="false"
                             android:text="03:50"
                             android:textColor="#FFFFFF"
-                            android:textSize="48sp" />
+                            android:textSize="46sp" />
 
                         <TextView
                             android:id="@+id/tvBrowserDateAll"
@@ -67,18 +67,19 @@
                             android:layout_marginTop="2dp"
                             android:text="Sun, December 13"
                             android:textColor="#F1F5F9"
-                            android:textSize="12sp" />
+                            android:textSize="11.5sp" />
                     </LinearLayout>
 
                     <LinearLayout
                         android:id="@+id/weatherWidgetCard"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginEnd="8dp"
                         android:background="@drawable/bg_glass_card"
                         android:gravity="end"
                         android:orientation="vertical"
-                        android:paddingHorizontal="12dp"
-                        android:paddingVertical="8dp">
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp">
 
                         <TextView
                             android:id="@+id/tvWeatherTemp"
@@ -86,7 +87,7 @@
                             android:layout_height="wrap_content"
                             android:text="26°C ☀"
                             android:textColor="#FFFFFF"
-                            android:textSize="17sp"
+                            android:textSize="15.5sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -95,15 +96,25 @@
                             android:layout_height="wrap_content"
                             android:text="Dhaka • Live"
                             android:textColor="#CBD5E1"
-                            android:textSize="10.5sp" />
+                            android:textSize="10sp" />
                     </LinearLayout>
+
+                    <!-- মেইন হোম Global App Settings বাটন -->
+                    <TextView
+                        android:id="@+id/btnHomeGlobalSettings"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_glass_card"
+                        android:gravity="center"
+                        android:text="⚙"
+                        android:textColor="#FFFFFF"
+                        android:textSize="19sp" />
                 </LinearLayout>
-                <!-- মাঝখানে মাল্টি-পেজ শর্টকাট গ্রিড -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:layout_marginTop="108dp"
-                    android:layout_marginBottom="138dp"
+                    android:layout_marginTop="104dp"
+                    android:layout_marginBottom="134dp"
                     android:orientation="vertical">
 
                     <FrameLayout
@@ -123,13 +134,12 @@
                         android:textSize="12sp" />
                 </LinearLayout>
 
-                <!-- লং-প্রেস এডিট বার (অ্যানিমেশন স্টাইল অপশনসহ) -->
                 <LinearLayout
                     android:id="@+id/homeLongPressBar"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
+                    android:layout_height="46dp"
                     android:layout_gravity="bottom"
-                    android:layout_marginBottom="136dp"
+                    android:layout_marginBottom="132dp"
                     android:background="@drawable/bg_glass_card"
                     android:elevation="10dp"
                     android:gravity="center"
@@ -169,16 +179,6 @@
                         android:textColor="#FBBF24"
                         android:textSize="11.5sp" />
 
-                    <TextView
-                        android:id="@+id/btnHomeChangeWallpaper"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:gravity="center"
-                        android:text="Wall"
-                        android:textColor="#E2E8F0"
-                        android:textSize="11.5sp" />
-
                     <LinearLayout
                         android:id="@+id/btnHomeDeletePage"
                         android:layout_width="0dp"
@@ -212,8 +212,8 @@
                     <LinearLayout
                         android:id="@+id/homeCenterSearchBox"
                         android:layout_width="match_parent"
-                        android:layout_height="42dp"
-                        android:layout_marginBottom="10dp"
+                        android:layout_height="40dp"
+                        android:layout_marginBottom="8dp"
                         android:background="@drawable/bg_glass_pill"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
@@ -256,14 +256,14 @@
                     <LinearLayout
                         android:id="@+id/launcherDockBar"
                         android:layout_width="match_parent"
-                        android:layout_height="68dp"
+                        android:layout_height="66dp"
                         android:background="@drawable/bg_glass_card"
                         android:gravity="center"
                         android:orientation="horizontal"
                         android:paddingHorizontal="4dp" />
                 </LinearLayout>
             </FrameLayout>
-            <!-- মোড ১: Mobile & Windows PC Browser -->
+            <!-- মোড ১: Zero-Shake Mobile & Windows PC Browser -->
             <LinearLayout
                 android:id="@+id/browserSection"
                 android:layout_width="match_parent"
@@ -289,101 +289,6 @@
                         android:paddingHorizontal="6dp" />
                 </HorizontalScrollView>
 
-                <LinearLayout
-                    android:id="@+id/browserTopBar"
-                    android:layout_width="match_parent"
-                    android:layout_height="40dp"
-                    android:layout_marginHorizontal="6dp"
-                    android:layout_marginTop="2dp"
-                    android:background="@drawable/bg_glass_pill"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="8dp">
-
-                    <TextView
-                        android:id="@+id/tvPcModeBadge"
-                        android:layout_width="wrap_content"
-                        android:layout_height="20dp"
-                        android:layout_marginEnd="5dp"
-                        android:background="@drawable/bg_glass_pill"
-                        android:backgroundTint="#0EA5E9"
-                        android:gravity="center"
-                        android:paddingHorizontal="6dp"
-                        android:text="PC"
-                        android:textColor="#FFFFFF"
-                        android:textSize="9.5sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvEngineBadge"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="G"
-                        android:textColor="#60A5FA"
-                        android:textSize="13.5sp"
-                        android:textStyle="bold" />
-
-                    <EditText
-                        android:id="@+id/etBrowserUrl"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:background="@null"
-                        android:hint="Search or type URL..."
-                        android:imeOptions="actionGo"
-                        android:inputType="textUri"
-                        android:paddingHorizontal="6dp"
-                        android:selectAllOnFocus="true"
-                        android:singleLine="true"
-                        android:textColor="#F8FAFC"
-                        android:textColorHint="#94A3B8"
-                        android:textSize="12sp" />
-
-                    <TextView
-                        android:id="@+id/btnBrowserClearUrl"
-                        android:layout_width="22dp"
-                        android:layout_height="22dp"
-                        android:gravity="center"
-                        android:text="✕"
-                        android:textColor="#94A3B8"
-                        android:textSize="11.5sp"
-                        android:visibility="gone" />
-
-                    <ImageView
-                        android:id="@+id/btnToggleMouseCursor"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:alpha="0.45"
-                        android:padding="3dp"
-                        android:src="@drawable/ic_mouse_cursor" />
-
-                    <TextView
-                        android:id="@+id/btnBrowserPasteGo"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:gravity="center"
-                        android:text="⎘"
-                        android:textColor="#CBD5E1"
-                        android:textSize="13.5sp" />
-
-                    <TextView
-                        android:id="@+id/btnBrowserReload"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:gravity="center"
-                        android:text="↻"
-                        android:textColor="#E2E8F0"
-                        android:textSize="14.5sp" />
-                </LinearLayout>
-
-                <ProgressBar
-                    android:id="@+id/pageProgressBar"
-                    style="?android:attr/progressBarStyleHorizontal"
-                    android:layout_width="match_parent"
-                    android:layout_height="2dp"
-                    android:max="100"
-                    android:progressTint="#3B82F6"
-                    android:visibility="gone" />
                 <FrameLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
@@ -394,44 +299,174 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent" />
 
+                    <LinearLayout
+                        android:id="@+id/browserTopBar"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:layout_gravity="top"
+                        android:layout_marginHorizontal="6dp"
+                        android:layout_marginTop="4dp"
+                        android:background="@drawable/bg_glass_pill"
+                        android:elevation="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="8dp">
+
+                        <TextView
+                            android:id="@+id/tvPcModeBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="20dp"
+                            android:layout_marginEnd="5dp"
+                            android:background="@drawable/bg_glass_pill"
+                            android:backgroundTint="#0EA5E9"
+                            android:gravity="center"
+                            android:paddingHorizontal="6dp"
+                            android:text="PC"
+                            android:textColor="#FFFFFF"
+                            android:textSize="9.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvEngineBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="G"
+                            android:textColor="#60A5FA"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold" />
+
+                        <EditText
+                            android:id="@+id/etBrowserUrl"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:background="@null"
+                            android:hint="Search or type URL..."
+                            android:imeOptions="actionGo"
+                            android:inputType="textUri"
+                            android:paddingHorizontal="6dp"
+                            android:selectAllOnFocus="true"
+                            android:singleLine="true"
+                            android:textColor="#F8FAFC"
+                            android:textColorHint="#94A3B8"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/btnBrowserClearUrl"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:gravity="center"
+                            android:text="✕"
+                            android:textColor="#94A3B8"
+                            android:textSize="11.5sp"
+                            android:visibility="gone" />
+
+                        <ImageView
+                            android:id="@+id/btnToggleMouseCursor"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:alpha="0.45"
+                            android:padding="3dp"
+                            android:src="@drawable/ic_mouse_cursor" />
+
+                        <TextView
+                            android:id="@+id/btnBrowserPasteGo"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:gravity="center"
+                            android:text="⎘"
+                            android:textColor="#CBD5E1"
+                            android:textSize="13.5sp" />
+
+                        <TextView
+                            android:id="@+id/btnBrowserReload"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:gravity="center"
+                            android:text="↻"
+                            android:textColor="#E2E8F0"
+                            android:textSize="14.5sp" />
+                    </LinearLayout>
+
+                    <ProgressBar
+                        android:id="@+id/pageProgressBar"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="2dp"
+                        android:layout_gravity="top"
+                        android:max="100"
+                        android:progressTint="#3B82F6"
+                        android:visibility="gone" />
                     <ImageView
                         android:id="@+id/virtualMousePointer"
                         android:layout_width="24dp"
                         android:layout_height="24dp"
+                        android:elevation="14dp"
                         android:src="@drawable/ic_mouse_cursor"
                         android:visibility="gone" />
 
+                    <!-- কাস্টমাইজেবল ল্যাপটপ ট্র্যাকপ্যাড (Drag + Speed + Resize) -->
                     <LinearLayout
                         android:id="@+id/laptopTrackpadBox"
                         android:layout_width="240dp"
-                        android:layout_height="155dp"
+                        android:layout_height="175dp"
                         android:layout_gravity="bottom|end"
-                        android:layout_margin="12dp"
-                        android:background="#CC181B22"
+                        android:layout_marginEnd="12dp"
+                        android:layout_marginBottom="46dp"
+                        android:background="#D9161A22"
                         android:elevation="12dp"
                         android:orientation="vertical"
-                        android:padding="6dp"
+                        android:padding="5dp"
                         android:visibility="gone">
+
+                        <LinearLayout
+                            android:id="@+id/trackpadDragHeader"
+                            android:layout_width="match_parent"
+                            android:layout_height="24dp"
+                            android:background="#232936"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="6dp">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="⠿ Move Trackpad"
+                                android:textColor="#94A3B8"
+                                android:textSize="10sp" />
+
+                            <TextView
+                                android:id="@+id/btnTrackpadSpeed"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingHorizontal="6dp"
+                                android:text="1.5x"
+                                android:textColor="#38BDF8"
+                                android:textSize="10sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/btnTrackpadResize"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingStart="6dp"
+                                android:text="⤡"
+                                android:textColor="#FBBF24"
+                                android:textSize="12sp" />
+                        </LinearLayout>
 
                         <FrameLayout
                             android:id="@+id/trackpadTouchArea"
                             android:layout_width="match_parent"
                             android:layout_height="0dp"
+                            android:layout_marginTop="4dp"
                             android:layout_weight="1"
-                            android:background="#333B4659">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_gravity="center"
-                                android:text="Laptop Trackpad"
-                                android:textColor="#64748B"
-                                android:textSize="11sp" />
-                        </FrameLayout>
+                            android:background="#263B4659" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
-                            android:layout_height="30dp"
+                            android:layout_height="28dp"
                             android:layout_marginTop="4dp"
                             android:orientation="horizontal">
 
@@ -445,7 +480,7 @@
                                 android:gravity="center"
                                 android:text="Left Click"
                                 android:textColor="#E2E8F0"
-                                android:textSize="10.5sp" />
+                                android:textSize="10sp" />
 
                             <TextView
                                 android:id="@+id/btnTrackpadRightClick"
@@ -456,63 +491,66 @@
                                 android:gravity="center"
                                 android:text="Right Click"
                                 android:textColor="#94A3B8"
-                                android:textSize="10.5sp" />
+                                android:textSize="10sp" />
                         </LinearLayout>
                     </LinearLayout>
-                </FrameLayout>
 
-                <LinearLayout
-                    android:id="@+id/viaBrowserBottomBar"
-                    android:layout_width="match_parent"
-                    android:layout_height="36dp"
-                    android:background="#15171C"
-                    android:gravity="center"
-                    android:orientation="horizontal">
-
-                    <ImageView
-                        android:id="@+id/viaBtnBack"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:padding="7dp"
-                        android:src="@drawable/ic_nav_back" />
-
-                    <ImageView
-                        android:id="@+id/viaBtnForward"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:padding="7dp"
-                        android:src="@drawable/ic_nav_forward" />
-
-                    <ImageView
-                        android:id="@+id/viaBtnHome"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:padding="7dp"
-                        android:src="@drawable/ic_nav_home" />
-
-                    <TextView
-                        android:id="@+id/viaBtnTabs"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
+                    <LinearLayout
+                        android:id="@+id/viaBrowserBottomBar"
+                        android:layout_width="match_parent"
+                        android:layout_height="36dp"
+                        android:layout_gravity="bottom"
+                        android:background="#E615171C"
+                        android:elevation="8dp"
                         android:gravity="center"
-                        android:text="[ 1 ]"
-                        android:textColor="#E2E8F0"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
+                        android:orientation="horizontal">
 
-                    <ImageView
-                        android:id="@+id/viaBtnMenu"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:padding="7dp"
-                        android:src="@drawable/ic_nav_menu" />
-                </LinearLayout>
+                        <ImageView
+                            android:id="@+id/viaBtnBack"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:padding="7dp"
+                            android:src="@drawable/ic_nav_back" />
+
+                        <ImageView
+                            android:id="@+id/viaBtnForward"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:padding="7dp"
+                            android:src="@drawable/ic_nav_forward" />
+
+                        <ImageView
+                            android:id="@+id/viaBtnHome"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:padding="7dp"
+                            android:src="@drawable/ic_nav_home" />
+
+                        <TextView
+                            android:id="@+id/viaBtnTabs"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="[ 1 ]"
+                            android:textColor="#E2E8F0"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <ImageView
+                            android:id="@+id/viaBtnMenu"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:padding="7dp"
+                            android:src="@drawable/ic_nav_menu" />
+                    </LinearLayout>
+                </FrameLayout>
             </LinearLayout>
+
             <!-- মোড ২: Standalone WebApps -->
             <FrameLayout
                 android:id="@+id/webAppSection"
@@ -526,7 +564,6 @@
                     android:layout_height="match_parent"
                     android:visibility="gone" />
 
-                <!-- টপ-রাইট স্লিম Edge Handle বাটন -->
                 <TextView
                     android:id="@+id/btnWebAppQuickPill"
                     android:layout_width="22dp"
@@ -646,14 +683,13 @@
                     android:layout_height="match_parent" />
             </FrameLayout>
 
-            <!-- মোড ৪: MX/VLC Style Super Video Player -->
+            <!-- মোড ৪: VLC-Style Super Video Player -->
             <FrameLayout
                 android:id="@+id/videoPlayerSection"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="#0D0F14"
+                android:background="#0B0D12"
                 android:visibility="gone" />
-
             <!-- মোড ৫: Card Recents ভিউ -->
             <FrameLayout
                 android:id="@+id/recentsOverlaySection"
@@ -715,17 +751,25 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
 
-            <!-- নেভিগেশন বার লুকানো থাকলে নিচ থেকে উপরে আনার ছোট্ট Trigger Handle -->
-            <View
-                android:id="@+id/navBarSwipeTrigger"
-                android:layout_width="140dp"
-                android:layout_height="14dp"
-                android:layout_gravity="bottom|center_horizontal"
-                android:background="@android:color/transparent"
+            <!-- গ্লোব বাটনের সাইজের Floating Corner Orb (ডান বা বাম যেকোনো কোণায় রাখা যাবে) -->
+            <TextView
+                android:id="@+id/navCornerOrb"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:layout_gravity="bottom|end"
+                android:layout_margin="12dp"
+                android:alpha="0.72"
+                android:background="@drawable/bg_glass_pill"
+                android:elevation="16dp"
+                android:gravity="center"
+                android:text="⌃"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold"
                 android:visibility="gone" />
         </FrameLayout>
 
-        <!-- স্লিম ও লুকানো ৩-বাটন নেভিগেশন বার (বড় আইকন + Hide বাটনসহ) -->
+        <!-- স্লিম ও লুকানো ৩-বাটন নেভিগেশন বার -->
         <LinearLayout
             android:id="@+id/androidSystemNavBar"
             android:layout_width="match_parent"

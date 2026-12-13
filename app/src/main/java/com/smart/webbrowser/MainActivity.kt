@@ -613,89 +613,146 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnLaunchWebApp).text = if (isBn) "Standalone WebApp খুলুন" else "Open as Standalone App"
     }
 
-    @SuppressLint("ClickableViewAccessibility")
+        @SuppressLint("ClickableViewAccessibility")
     private fun setupLaptopTrackpad() {
         btnToggleMouseCursor.setOnClickListener {
             isMouseCursorEnabled = !isMouseCursorEnabled
             if (isMouseCursorEnabled) {
-                virtualMousePointer.visibility = View.VISIBLE; laptopTrackpadBox.visibility = View.VISIBLE
-                virtualMousePointer.x = (browserWebContainer.width / 2f).coerceAtLeast(180f)
-                virtualMousePointer.y = (browserWebContainer.height / 3f).coerceAtLeast(200f)
+                virtualMousePointer.visibility = View.VISIBLE
+                laptopTrackpadBox.visibility = View.VISIBLE
+                virtualMousePointer.x = (browserSection.width / 2f).coerceAtLeast(180f)
+                virtualMousePointer.y = (browserSection.height / 3f).coerceAtLeast(200f)
                 btnToggleMouseCursor.alpha = 1.0f
             } else {
-                virtualMousePointer.visibility = View.GONE; laptopTrackpadBox.visibility = View.GONE
+                virtualMousePointer.visibility = View.GONE
+                laptopTrackpadBox.visibility = View.GONE
                 btnToggleMouseCursor.alpha = 0.45f
             }
         }
 
-        // ট্র্যাকপ্যাড ড্র্যাগ করে পজিশন বদলানো
-        var boxDx = 0f; var boxDy = 0f
-        trackpadDragHeader.setOnTouchListener { _, ev ->
+        laptopTrackpadBox.removeAllViews()
+        laptopTrackpadBox.setBackgroundColor(Color.TRANSPARENT)
+        val d = resources.displayMetrics.density
+        val padFrame = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.parseColor("#140F172A"))
+                cornerRadius = 14 * d
+                setStroke((2 * d).toInt(), Color.parseColor("#38BDF8"))
+            }
+        }
+
+        val centerLine = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.parseColor("#800F172A"))
+                setStroke((1 * d).toInt(), Color.parseColor("#38BDF8"))
+            }
+            layoutParams = FrameLayout.LayoutParams((28 * d).toInt(), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL)
+        }
+        val btnZoomIn = TextView(this).apply { text = "+"; setTextColor(Color.parseColor("#38BDF8")); textSize = 15f; gravity = Gravity.CENTER; setPadding(0, 2, 0, 2) }
+        val centerGrip = View(this).apply { layoutParams = LinearLayout.LayoutParams((4 * d).toInt(), 0, 1f).apply { setMargins(0, 6, 0, 6) }; setBackgroundColor(Color.parseColor("#94A3B8")) }
+        val btnZoomOut = TextView(this).apply { text = "−"; setTextColor(Color.parseColor("#FF9800")); textSize = 15f; gravity = Gravity.CENTER; setPadding(0, 2, 0, 2) }
+        centerLine.addView(btnZoomIn); centerLine.addView(centerGrip); centerLine.addView(btnZoomOut)
+
+        btnZoomIn.setOnClickListener { browserTabs.getOrNull(activeBrowserTab)?.webView?.zoomIn() }
+        btnZoomOut.setOnClickListener { browserTabs.getOrNull(activeBrowserTab)?.webView?.zoomOut() }
+
+        var lineLastX = 0f; var lineLastY = 0f
+        centerGrip.setOnTouchListener { _, ev ->
+            val wv = browserTabs.getOrNull(activeBrowserTab)?.webView ?: return@setOnTouchListener false
             when (ev.action) {
-                MotionEvent.ACTION_DOWN -> { boxDx = laptopTrackpadBox.x - ev.rawX; boxDy = laptopTrackpadBox.y - ev.rawY; true }
+                MotionEvent.ACTION_DOWN -> { lineLastX = ev.rawX; lineLastY = ev.rawY; true }
                 MotionEvent.ACTION_MOVE -> {
-                    laptopTrackpadBox.x = (ev.rawX + boxDx).coerceIn(0f, (browserWebContainer.width - laptopTrackpadBox.width).toFloat().coerceAtLeast(0f))
-                    laptopTrackpadBox.y = (ev.rawY + boxDy).coerceIn(0f, (browserWebContainer.height - laptopTrackpadBox.height).toFloat().coerceAtLeast(0f)); true
+                    wv.scrollBy(((lineLastX - ev.rawX) * 2.2f).toInt(), ((lineLastY - ev.rawY) * 2.2f).toInt())
+                    lineLastX = ev.rawX; lineLastY = ev.rawY; true
                 }
                 else -> false
             }
         }
 
-        // কার্সর স্পিড কন্ট্রোল
-        btnTrackpadSpeed.setOnClickListener {
-            trackpadSpeedMultiplier = when (trackpadSpeedMultiplier) {
-                1.5f -> 2.2f
-                2.2f -> 3.0f
-                else -> 1.5f
+            var lastX = 0f; var lastY = 0f
+        val padDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (e.x < padFrame.width / 2f) sendVirtualMouseClick(false) else sendVirtualMouseClick(true)
+                return true
             }
-            btnTrackpadSpeed.text = "${trackpadSpeedMultiplier}x"
-        }
+        })
 
-        // ট্র্যাকপ্যাড সাইজ কন্ট্রোল
-        btnTrackpadResize.setOnClickListener {
-            val lp = laptopTrackpadBox.layoutParams
-            val d = resources.displayMetrics.density
-            trackpadSizeStage = (trackpadSizeStage + 1) % 3
-            when (trackpadSizeStage) {
-                1 -> { lp.width = (290 * d).toInt(); lp.height = (210 * d).toInt() }
-                2 -> { lp.width = (195 * d).toInt(); lp.height = (145 * d).toInt() }
-                else -> { lp.width = (240 * d).toInt(); lp.height = (175 * d).toInt() }
-            }
-            laptopTrackpadBox.layoutParams = lp
-        }
-
-        var lastX = 0f; var lastY = 0f; var totalMove = 0f
-        trackpadTouchArea.setOnTouchListener { _, ev ->
+        padFrame.setOnTouchListener { _, ev ->
+            padDetector.onTouchEvent(ev)
             when (ev.action) {
-                MotionEvent.ACTION_DOWN -> { lastX = ev.x; lastY = ev.y; totalMove = 0f; true }
+                MotionEvent.ACTION_DOWN -> { lastX = ev.x; lastY = ev.y; true }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (ev.x - lastX) * trackpadSpeedMultiplier
                     val dy = (ev.y - lastY) * trackpadSpeedMultiplier
-                    totalMove += kotlin.math.abs(dx) + kotlin.math.abs(dy)
-                    virtualMousePointer.x = (virtualMousePointer.x + dx).coerceIn(0f, (browserWebContainer.width - 24).toFloat().coerceAtLeast(0f))
-                    virtualMousePointer.y = (virtualMousePointer.y + dy).coerceIn(0f, (browserWebContainer.height - 24).toFloat().coerceAtLeast(0f))
+                    virtualMousePointer.x = (virtualMousePointer.x + dx).coerceIn(0f, (browserSection.width - 24).toFloat().coerceAtLeast(0f))
+                    virtualMousePointer.y = (virtualMousePointer.y + dy).coerceIn(0f, (browserSection.height - 24).toFloat().coerceAtLeast(0f))
                     lastX = ev.x; lastY = ev.y; true
                 }
-                MotionEvent.ACTION_UP -> { if (totalMove < 12f) sendVirtualMouseClick(); true }
-                else -> false
+                else -> true
             }
         }
-        btnTrackpadLeftClick.setOnClickListener { sendVirtualMouseClick() }
-        btnTrackpadRightClick.setOnClickListener {
-            val wv = browserTabs.getOrNull(activeBrowserTab)?.webView ?: return@setOnClickListener
-            val now = SystemClock.uptimeMillis()
-            wv.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, virtualMousePointer.x, virtualMousePointer.y, 0))
-            clockHandler.postDelayed({ wv.dispatchTouchEvent(MotionEvent.obtain(now, now + 600, MotionEvent.ACTION_UP, virtualMousePointer.x, virtualMousePointer.y, 0)) }, 600)
+
+        val bottomHandle = TextView(this).apply {
+            text = "⠿"; setTextColor(Color.WHITE); textSize = 13f; gravity = Gravity.CENTER
+            background = SmartProFeatures.makeMinimalCard("#CC1E293B", 10f)
+            layoutParams = FrameLayout.LayoutParams((44 * d).toInt(), (24 * d).toInt(), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = (2 * d).toInt() }
         }
+        var moveDx = 0f; var moveDy = 0f
+        val handleDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                val opts = listOf("Trackpad Size (Small / Medium / Large)", "Cursor Speed (${trackpadSpeedMultiplier}x)", "Copy Selected Text", "Paste into Active Box")
+                SmartProFeatures.showDarkOptionSheet(this@MainActivity, "Trackpad Controls", opts, -1) { w ->
+                    when (w) {
+                        0 -> {
+                            val lp = laptopTrackpadBox.layoutParams
+                            trackpadSizeStage = (trackpadSizeStage + 1) % 3
+                            when (trackpadSizeStage) {
+                                1 -> { lp.width = (295 * d).toInt(); lp.height = (210 * d).toInt() }
+                                2 -> { lp.width = (195 * d).toInt(); lp.height = (145 * d).toInt() }
+                                else -> { lp.width = (245 * d).toInt(); lp.height = (175 * d).toInt() }
+                            }
+                            laptopTrackpadBox.layoutParams = lp
+                        }
+                        1 -> trackpadSpeedMultiplier = if (trackpadSpeedMultiplier == 1.5f) 2.3f else if (trackpadSpeedMultiplier == 2.3f) 3.2f else 1.5f
+                        2 -> browserTabs.getOrNull(activeBrowserTab)?.webView?.evaluateJavascript("document.execCommand('copy');", null)
+                        3 -> {
+                            val cb = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            SmartProFeatures.pasteIntoFocusedWebInput(browserTabs.getOrNull(activeBrowserTab)?.webView, cb.primaryClip?.getItemAt(0)?.text?.toString() ?: "")
+                        }
+                    }
+                }
+                return true
+            }
+        })
+        bottomHandle.setOnTouchListener { _, ev ->
+            handleDetector.onTouchEvent(ev)
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> { moveDx = laptopTrackpadBox.x - ev.rawX; moveDy = laptopTrackpadBox.y - ev.rawY; true }
+                MotionEvent.ACTION_MOVE -> {
+                    laptopTrackpadBox.x = (ev.rawX + moveDx).coerceIn(0f, (browserSection.width - laptopTrackpadBox.width).toFloat().coerceAtLeast(0f))
+                    laptopTrackpadBox.y = (ev.rawY + moveDy).coerceIn(0f, (browserSection.height - laptopTrackpadBox.height).toFloat().coerceAtLeast(0f)); true
+                }
+                else -> true
+            }
+        }
+
+        padFrame.addView(centerLine); padFrame.addView(bottomHandle); laptopTrackpadBox.addView(padFrame)
     }
 
-    private fun sendVirtualMouseClick() {
-        val wv = browserTabs.getOrNull(activeBrowserTab)?.webView ?: return
+    private fun sendVirtualMouseClick(isRightClick: Boolean = false) {
         val now = SystemClock.uptimeMillis()
-        val downEv = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, virtualMousePointer.x, virtualMousePointer.y, 0)
-        val upEv = MotionEvent.obtain(now, now + 35, MotionEvent.ACTION_UP, virtualMousePointer.x, virtualMousePointer.y, 0)
-        wv.dispatchTouchEvent(downEv); wv.dispatchTouchEvent(upEv); downEv.recycle(); upEv.recycle()
+        val cx = virtualMousePointer.x; val cy = virtualMousePointer.y
+        val downEv = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, cx, cy, 0)
+        browserSection.dispatchTouchEvent(downEv); downEv.recycle()
+        val delay = if (isRightClick) 600L else 35L
+        clockHandler.postDelayed({
+            val upEv = MotionEvent.obtain(now, now + delay, MotionEvent.ACTION_UP, cx, cy, 0)
+            browserSection.dispatchTouchEvent(upEv); upEv.recycle()
+        }, delay)
     }
+
 
     private fun setupBrowserControls() {
         val cycleEngine = View.OnClickListener {

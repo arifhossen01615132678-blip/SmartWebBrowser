@@ -913,9 +913,26 @@ class MainActivity : AppCompatActivity() {
                 SmartDownloadManager.startInAppDownload(this@MainActivity, isBn, url, contentDisposition, mimeType)
             }
 
+                        setOnLongClickListener {
+                val res = hitTestResult
+                val url = res.extra ?: return@setOnLongClickListener false
+                val isImg = res.type == WebView.HitTestResult.IMAGE_TYPE || res.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+                SmartProFeatures.showSoulBrowserContextMenu(
+                    activity = this@MainActivity, isBn = isBn, targetUrl = url, isImage = isImg,
+                    onOpenNewTab = { u, inc -> createNewBrowserTab(u, inc, isWindowsPcMode) },
+                    onPreviewUrl = { u -> smartVideoPlayer.smartResolveAndPlay(u, true) }
+                )
+                true
+            }
+
+            val detectedPageVideos = mutableListOf<String>()
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                    if (!isWebApp) { btnBrowserReload.text = "✕"; btnBrowserReload.setTextColor(Color.parseColor("#F87171")) }
+                    detectedPageVideos.clear()
+                    if (!isWebApp) {
+                        btnBrowserReload.text = "✕"; btnBrowserReload.setTextColor(Color.parseColor("#F87171"))
+                        floatingOverlayContainer.removeAllViews()
+                    }
                 }
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val req = request?.url?.toString() ?: return false
@@ -923,7 +940,19 @@ class MainActivity : AppCompatActivity() {
                     return true
                 }
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                    val reqUrl = request?.url?.toString() ?: return super.shouldInterceptRequest(view, request)
                     if (SmartProFeatures.shouldBlockAd(request?.url?.host)) return SmartProFeatures.emptyResponse()
+                    val l = reqUrl.lowercase()
+                    val pageHost = view?.url?.lowercase() ?: ""
+                    if (!pageHost.contains("facebook.com") && !pageHost.contains("fb.com") &&
+                        (l.contains(".m3u8") || l.contains(".mpd") || l.contains(".mp4")) && !l.contains("bytestart=")) {
+                        runOnUiThread {
+                            if (!detectedPageVideos.contains(reqUrl)) {
+                                detectedPageVideos.add(reqUrl)
+                                showSoulSnifferFloatingButton(view?.url ?: "", detectedPageVideos.toList())
+                            }
+                        }
+                    }
                     return super.shouldInterceptRequest(view, request)
                 }
                 override fun onPageFinished(view: WebView?, url: String?) {
@@ -939,6 +968,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean = true
             }
+
 
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest?) {
@@ -1387,5 +1417,32 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() { super.onPause(); CookieManager.getInstance().flush() }
     override fun onDestroy() { clockHandler.removeCallbacksAndMessages(null); smartVideoPlayer.releasePlayer(); super.onDestroy() }
+
+    private fun showSoulSnifferFloatingButton(pageUrl: String, videos: List<String>) {
+        if (currentMode != 1 || videos.isEmpty()) return
+        floatingOverlayContainer.removeAllViews()
+        val d = resources.displayMetrics.density
+        val orb = TextView(this).apply {
+            text = "▶ ${videos.size}"; setTextColor(Color.WHITE); textSize = 12f; gravity = Gravity.CENTER
+            background = SmartProFeatures.makeMinimalCard("#E6FF6F00", 20f)
+            setPadding((14 * d).toInt(), (8 * d).toInt(), (14 * d).toInt(), (8 * d).toInt())
+            elevation = 18f
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.END
+            ).apply { setMargins(0, 0, (14 * d).toInt(), (52 * d).toInt()) }
+            setOnClickListener {
+                val labels = mutableListOf("⧉ Play 1st Video in PiP Mode")
+                videos.forEachIndexed { i, _ -> labels.add("▶ Stream Video #${i + 1} (VLC Pro)") }
+                SmartProFeatures.showDarkOptionSheet(this@MainActivity, "Detected Videos (${videos.size})", labels, -1) { w ->
+                    smartVideoPlayer.currentReferer = pageUrl
+                    if (w == 0) smartVideoPlayer.startExoPlayback(videos[0], true)
+                    else smartVideoPlayer.startExoPlayback(videos[w - 1], false)
+                }
+            }
+        }
+        floatingOverlayContainer.addView(orb)
+    }
+    
 }
 

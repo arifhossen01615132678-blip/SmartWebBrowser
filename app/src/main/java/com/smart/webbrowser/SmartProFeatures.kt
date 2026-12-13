@@ -28,6 +28,12 @@ object SmartProFeatures {
     var isDesktopMode = false
     var isNightMode = false
     var currentThemeIndex = 0
+    var currentSearchEngine = 0
+    val searchEngines = listOf(
+        Triple("Google", "G", Uri.Builder().scheme("https").authority("google.com").appendPath("search").build().toString() + "?q="),
+        Triple("DuckDuckGo", "D", Uri.Builder().scheme("https").authority("duckduckgo.com").build().toString() + "/?q="),
+        Triple("Bing", "B", Uri.Builder().scheme("https").authority("bing.com").appendPath("search").build().toString() + "?q=")
+    )
 
     val themes = listOf(
         Triple("Obsidian Dark", "#0D0F14", "#38BDF8"),

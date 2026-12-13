@@ -1,9 +1,11 @@
 package com.smart.webbrowser
 
 import android.annotation.SuppressLint
+import android.app.Dialog
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
@@ -12,6 +14,7 @@ import android.webkit.WebView
 import android.widget.*
 
 object SmartTrackpadOverlay {
+    private const val PREF = "smartweb_trackpad_prefs"
     private var speedMultiplier = 1.6f
     private var autoHideSeconds = 0
     private val autoPasteQueue = mutableListOf<String>()
@@ -20,6 +23,31 @@ object SmartTrackpadOverlay {
     private var hideRunnable: Runnable? = null
     private var btnPasteLabelRef: TextView? = null
     private var sideEdgeTab: TextView? = null
+
+    private fun loadSaved(context: Context, box: View) {
+        val p = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val d = context.resources.displayMetrics.density
+        speedMultiplier = p.getFloat("speed", 1.6f)
+        autoHideSeconds = p.getInt("auto_hide", 0)
+        box.layoutParams = box.layoutParams.apply {
+            width = p.getInt("w", (220 * d).toInt())
+            height = p.getInt("h", (225 * d).toInt())
+        }
+        val sx = p.getFloat("x", -1f)
+        val sy = p.getFloat("y", -1f)
+        if (sx >= 0f) box.x = sx
+        if (sy >= 0f) box.y = sy
+    }
+    private fun saveState(context: Context, box: View) {
+        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+            .putFloat("speed", speedMultiplier)
+            .putInt("auto_hide", autoHideSeconds)
+            .putInt("w", box.width)
+            .putInt("h", box.height)
+            .putFloat("x", box.x)
+            .putFloat("y", box.y)
+            .apply()
+    }
 
     fun setSequentialPasteLines(lines: List<String>) {
         autoPasteQueue.clear()
@@ -40,12 +68,12 @@ object SmartTrackpadOverlay {
         if (sideEdgeTab == null) {
             val d = root.resources.displayMetrics.density
             sideEdgeTab = TextView(root.context).apply {
-                text = "◀"
+                text = "<"
                 setTextColor(Color.parseColor("#38BDF8"))
-                textSize = 13f
+                textSize = 14f
                 gravity = Gravity.CENTER
-                background = SmartProFeatures.makeMinimalCard("#CC0F172A", 14f)
-                layoutParams = FrameLayout.LayoutParams((26 * d).toInt(), (54 * d).toInt(), Gravity.END or Gravity.CENTER_VERTICAL)
+                background = SmartProFeatures.makeMinimalCard("#CC0F172A", 14f, "#38BDF8")
+                layoutParams = FrameLayout.LayoutParams((28 * d).toInt(), (54 * d).toInt(), Gravity.END or Gravity.CENTER_VERTICAL)
                 setOnClickListener {
                     visibility = View.GONE
                     box.visibility = View.VISIBLE
@@ -77,6 +105,7 @@ object SmartTrackpadOverlay {
     ) {
         trackpadBox.removeAllViews()
         trackpadBox.setBackgroundColor(Color.TRANSPARENT)
+        loadSaved(activity, trackpadBox)
         val d = activity.resources.displayMetrics.density
         val outerRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -108,39 +137,44 @@ object SmartTrackpadOverlay {
             setBackgroundColor(Color.parseColor("#E2E8F0"))
         }
         val btnMinus = TextView(activity).apply {
-            text = "−"; setTextColor(Color.parseColor("#FF9800")); textSize = 16f; gravity = Gravity.CENTER
+            text = "-"; setTextColor(Color.parseColor("#FF9800")); textSize = 16f; gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (34 * d).toInt())
         }
         rightCol.addView(btnPlus); rightCol.addView(scrollStrip); rightCol.addView(btnMinus)
         btnMinus.setOnClickListener { minimizeToEdge(rootContainer, trackpadBox, pointerView) }
+
         var rStartX = 0f; var rStartY = 0f; var rStartW = 0; var rStartH = 0
         val plusDetector = GestureDetector(activity, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDoubleTap(e: MotionEvent): Boolean {
                 val curUrl = getActiveWebView()?.url ?: ""
                 val autoEnterOn = SmartProFeatures.getSiteSetting(activity, curUrl, "auto_enter", "0") == "1"
-                val opts = listOf(
-                    "Cursor Speed (${speedMultiplier}x)",
-                    "Auto-Hide Timer (${if (autoHideSeconds == 0) "Off" else "${autoHideSeconds}s"})",
-                    "Site Auto-Enter: ${if (autoEnterOn) "ON" else "OFF"}",
-                    "Load 50-Line Auto-Paste List",
-                    "Toggle 1.1.1.1 WARP VPN"
-                )
+                val opts = listOf("Cursor Speed", "Auto-Hide Timer", "Site Auto-Enter", "Auto-Paste List", "1.1.1.1 VPN")
                 SmartProFeatures.showDarkOptionSheet(activity, "Trackpad Settings", opts, -1) { w ->
                     when (w) {
-                        0 -> speedMultiplier = if (speedMultiplier == 1.6f) 2.4f else if (speedMultiplier == 2.4f) 3.3f else 1.6f
-                        1 -> autoHideSeconds = when (autoHideSeconds) { 0 -> 5; 5 -> 10; 10 -> 15; else -> 0 }
-                        2 -> SmartProFeatures.saveSiteSetting(activity, curUrl, "auto_enter", if (autoEnterOn) "0" else "1")
+                        0 -> {
+                            val sp = listOf(1.6f, 2.4f, 3.3f)
+                            SmartProFeatures.showDarkOptionSheet(activity, "Cursor Speed", listOf("1.6x", "2.4x", "3.3x"), sp.indexOf(speedMultiplier)) { i ->
+                                speedMultiplier = sp[i]; saveState(activity, trackpadBox)
+                            }
+                        }
+                        1 -> {
+                            val tm = listOf(0, 5, 10, 15)
+                            SmartProFeatures.showDarkOptionSheet(activity, "Auto-Hide Timer", listOf("Off", "5s", "10s", "15s"), tm.indexOf(autoHideSeconds)) { i ->
+                                autoHideSeconds = tm[i]; saveState(activity, trackpadBox); resetAutoHideTimer(rootContainer, trackpadBox, pointerView)
+                            }
+                        }
+                        2 -> SmartProFeatures.showDarkOptionSheet(activity, "Site Auto-Enter", listOf("OFF", "ON"), if (autoEnterOn) 1 else 0) { i ->
+                            SmartProFeatures.saveSiteSetting(activity, curUrl, "auto_enter", if (i == 1) "1" else "0")
+                        }
                         3 -> showPasteQueueSetupDialog(activity, isBn)
                         4 -> SmartVpnHelper.toggle1111VpnInvisible(activity, isBn)
                     }
-                    resetAutoHideTimer(rootContainer, trackpadBox, pointerView)
                 }
                 return true
             }
         })
         btnPlus.setOnTouchListener { _, ev ->
-            plusDetector.onTouchEvent(ev)
-            resetAutoHideTimer(rootContainer, trackpadBox, pointerView)
+            plusDetector.onTouchEvent(ev); resetAutoHideTimer(rootContainer, trackpadBox, pointerView)
             val lp = trackpadBox.layoutParams
             when (ev.action) {
                 MotionEvent.ACTION_DOWN -> { rStartX = ev.rawX; rStartY = ev.rawY; rStartW = trackpadBox.width; rStartH = trackpadBox.height; true }
@@ -149,6 +183,7 @@ object SmartTrackpadOverlay {
                     lp.height = (rStartH + (rStartY - ev.rawY)).toInt().coerceIn((140 * d).toInt(), (360 * d).toInt())
                     trackpadBox.layoutParams = lp; true
                 }
+                MotionEvent.ACTION_UP -> { saveState(activity, trackpadBox); true }
                 else -> true
             }
         }
@@ -171,8 +206,7 @@ object SmartTrackpadOverlay {
             override fun onDoubleTap(e: MotionEvent): Boolean { onDispatchClick(pointerView.x, pointerView.y, true); return true }
         })
         mainCursorArea.setOnTouchListener { _, ev ->
-            areaDetector.onTouchEvent(ev)
-            resetAutoHideTimer(rootContainer, trackpadBox, pointerView)
+            areaDetector.onTouchEvent(ev); resetAutoHideTimer(rootContainer, trackpadBox, pointerView)
             when (ev.action) {
                 MotionEvent.ACTION_DOWN -> { lastX = ev.x; lastY = ev.y; true }
                 MotionEvent.ACTION_MOVE -> {
@@ -188,19 +222,30 @@ object SmartTrackpadOverlay {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (34 * d).toInt())
             background = GradientDrawable().apply { setStroke((1 * d).toInt(), Color.parseColor("#8838BDF8")) }
         }
-        val btnZoomPan = TextView(activity).apply { text = "↔"; setTextColor(Color.parseColor("#94A3B8")); textSize = 13f; gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f) }
+        val btnZoomPan = TextView(activity).apply {
+            text = "↔"; setTextColor(Color.parseColor("#94A3B8")); textSize = 13f; gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        }
         val btnPaste = TextView(activity).apply {
             text = "Paste"; setTextColor(Color.parseColor("#38BDF8")); textSize = 11.5f; gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.5f)
             background = GradientDrawable().apply { setStroke((1 * d).toInt(), Color.parseColor("#6638BDF8")) }
         }
         btnPasteLabelRef = btnPaste; updatePasteButtonText()
-        val btnMove = TextView(activity).apply { text = "✥"; setTextColor(Color.WHITE); textSize = 13f; gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f) }
+        val btnMove = TextView(activity).apply {
+            text = "✥"; setTextColor(Color.WHITE); textSize = 13f; gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        }
         bottomRow.addView(btnZoomPan); bottomRow.addView(btnPaste); bottomRow.addView(btnMove)
 
         var panX = 0f; var panY = 0f; var zoomed = false
         val zDet = GestureDetector(activity, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDoubleTap(e: MotionEvent): Boolean { val wv = getActiveWebView() ?: return true; zoomed = !zoomed; if (zoomed) wv.zoomIn() else wv.zoomOut(); return true }
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                val wv = getActiveWebView() ?: return true
+                zoomed = !zoomed
+                if (zoomed) wv.zoomIn() else wv.zoomOut()
+                return true
+            }
         })
         btnZoomPan.setOnTouchListener { _, ev ->
             zDet.onTouchEvent(ev); resetAutoHideTimer(rootContainer, trackpadBox, pointerView)
@@ -237,6 +282,7 @@ object SmartTrackpadOverlay {
                     trackpadBox.x = (ev.rawX + moveDx).coerceIn(0f, (rootContainer.width - trackpadBox.width).toFloat().coerceAtLeast(0f))
                     trackpadBox.y = (ev.rawY + moveDy).coerceIn(0f, (rootContainer.height - trackpadBox.height).toFloat().coerceAtLeast(0f)); true
                 }
+                MotionEvent.ACTION_UP -> { saveState(activity, trackpadBox); true }
                 else -> true
             }
         }
@@ -247,9 +293,35 @@ object SmartTrackpadOverlay {
     }
 
     fun showPasteQueueSetupDialog(activity: MainActivity, isBn: Boolean) {
-        val et = EditText(activity).apply { hint = if (isBn) "প্রতি লাইনে ১টি করে পেস্ট করুন..." else "One line per item..."; minLines = 5; maxLines = 10 }
-        android.app.AlertDialog.Builder(activity).setTitle("Sequential Auto-Paste List").setView(et)
-            .setPositiveButton("Start") { _, _ -> setSequentialPasteLines(et.text.toString().lines()) }
-            .setNegativeButton("Cancel", null).show()
+        val dlg = Dialog(activity)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        val card = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = SmartProFeatures.makeMinimalCard("#111622", 18f, "#38BDF8")
+            setPadding(34, 30, 34, 28)
+        }
+        card.addView(TextView(activity).apply { text = "Auto-Paste List"; setTextColor(Color.WHITE); textSize = 16.5f; setPadding(0, 0, 0, 12) })
+        val et = EditText(activity).apply {
+            hint = "Paste one item per line..."
+            setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#64748B"))
+            background = SmartProFeatures.makeMinimalCard("#19202E", 12f)
+            setPadding(20, 18, 20, 18); minLines = 5; maxLines = 10
+        }
+        card.addView(et)
+        val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 18, 0, 0) }
+        row.addView(TextView(activity).apply {
+            text = "Cancel"; setTextColor(Color.parseColor("#94A3B8")); gravity = Gravity.CENTER; setPadding(16, 18, 16, 18)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 10 }
+            background = SmartProFeatures.makeMinimalCard("#1B2230", 12f)
+            setOnClickListener { dlg.dismiss() }
+        })
+        row.addView(TextView(activity).apply {
+            text = "Start Queue"; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(16, 18, 16, 18)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            background = SmartProFeatures.makeMinimalCard("#2563EB", 12f)
+            setOnClickListener { setSequentialPasteLines(et.text.toString().lines()); dlg.dismiss() }
+        })
+        card.addView(row); dlg.setContentView(card); dlg.show()
     }
 }

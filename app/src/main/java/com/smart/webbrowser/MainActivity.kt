@@ -400,7 +400,7 @@ class MainActivity : AppCompatActivity() {
             tabs.firstOrNull { it.id == id }?.locked = locked
         }
 
-        @JavascriptInterface
+               @JavascriptInterface
         fun openRecentTab(id: String) = runOnUiThread {
             tabs.firstOrNull { it.id == id }?.let { openTab(it) }
         }
@@ -421,6 +421,11 @@ class MainActivity : AppCompatActivity() {
         fun closeRecentsView() = runOnUiThread {
             showAssetPage("home.html", showDock = true)
         }
+    }
+
+    fun toggleGlobalLanguageFromSettings() {
+        val cur = prefs.getString("lang", "en")
+        prefs.edit().putString("lang", if (cur == "bn") "en" else "bn").apply()
     }
 
     private fun showAppOpeningSplash() {
@@ -485,3 +490,4 @@ class MainActivity : AppCompatActivity() {
         }, 2000)
     }
 }
+ 

@@ -7,10 +7,13 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Base64
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -21,7 +24,9 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
@@ -29,6 +34,8 @@ import androidx.core.view.WindowInsetsCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
 import java.util.UUID
 
@@ -39,7 +46,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var uiWebView: WebView
     private lateinit var dockWebView: WebView
     private lateinit var trackpadBox: LinearLayout
-    private lateinit var pointerView: android.widget.ImageView
+    private lateinit var pointerView: ImageView
 
     private data class WebTab(
         val id: String,
@@ -52,6 +59,7 @@ class MainActivity : AppCompatActivity() {
     private val tabs = mutableListOf<WebTab>()
     private var activeTabId: String? = null
     private var currentAsset = "pin.html"
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,11 +95,10 @@ class MainActivity : AppCompatActivity() {
                 Gravity.BOTTOM or Gravity.END
             ).apply { bottomMargin = (96 * resources.displayMetrics.density).toInt() }
         }
-        pointerView = android.widget.ImageView(this).apply {
+        pointerView = ImageView(this).apply {
             visibility = View.GONE
             layoutParams = FrameLayout.LayoutParams(48, 48)
         }
-
         root.addView(stage)
         root.addView(dockWebView)
         root.addView(trackpadBox)
@@ -110,19 +117,16 @@ class MainActivity : AppCompatActivity() {
             getActiveWebView = { tabs.firstOrNull { it.id == activeTabId }?.webView },
             onDispatchClick = { x, y, _ ->
                 tabs.firstOrNull { it.id == activeTabId }?.webView?.let { wv ->
-                    val now = android.os.SystemClock.uptimeMillis()
-                    wv.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, x, y, 0))
-                    wv.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now + 35L, android.view.MotionEvent.ACTION_UP, x, y, 0))
+                    val now = SystemClock.uptimeMillis()
+                    wv.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0))
+                    wv.dispatchTouchEvent(MotionEvent.obtain(now, now + 35L, MotionEvent.ACTION_UP, x, y, 0))
                 }
             }
         )
         setupBack()
         syncPinFromFirebase()
         showAssetPage("pin.html", showDock = false)
-                showAssetPage("pin.html", showDock = false)
         showAppOpeningSplash()
-    }
-
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -152,6 +156,7 @@ class MainActivity : AppCompatActivity() {
         uiWebView.loadUrl("file:///android_asset/$file")
         dockWebView.visibility = if (showDock) View.VISIBLE else View.GONE
     }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebAppView(): WebView = WebView(this).apply {
         layoutParams = FrameLayout.LayoutParams(
@@ -194,7 +199,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
-
     private fun openTab(tab: WebTab) {
         activeTabId = tab.id
         stage.removeAllViews()
@@ -219,6 +223,59 @@ class MainActivity : AppCompatActivity() {
             ""
         }
     }
+
+    private fun syncPinFromFirebase() {
+        val dbUrl = prefs.getString("firebase_pin_url", "")?.trim().orEmpty()
+        if (dbUrl.isEmpty()) return
+        Thread {
+            try {
+                val raw = URL(dbUrl).readText().trim().trim('"')
+                if (raw.length == 4 && raw.all { it.isDigit() }) {
+                    prefs.edit().putString("special_backup_code", raw).apply()
+                    runOnUiThread {
+                        if (currentAsset == "pin.html") {
+                            uiWebView.evaluateJavascript("window.onFirebasePinSynced&&window.onFirebasePinSynced();", null)
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+        }.start()
+    }
+
+    private fun pushPinToFirebase(code: String) {
+        val dbUrl = prefs.getString("firebase_pin_url", "")?.trim().orEmpty()
+        if (dbUrl.isEmpty()) return
+        Thread {
+            try {
+                val conn = (URL(dbUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "PUT"
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                conn.outputStream.use { it.write("\"$code\"".toByteArray()) }
+                conn.responseCode
+                conn.disconnect()
+            } catch (_: Exception) {}
+        }.start()
+    }
+
+    private fun setupBack() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val active = tabs.firstOrNull { it.id == activeTabId }
+                if (active != null) {
+                    if (active.webView.canGoBack()) active.webView.goBack()
+                    else showAssetPage("Home.html", showDock = true)
+                    return
+                }
+                if (currentAsset != "Home.html" && currentAsset != "pin.html") {
+                    showAssetPage("Home.html", showDock = true)
+                } else {
+                    finish()
+                }
+            }
+        })
+    }
     inner class SmartBridge {
         @JavascriptInterface
         fun hasPin(): Boolean =
@@ -238,7 +295,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun onUnlocked() = runOnUiThread {
-            showAssetPage("home.html", showDock = true)
+            showAssetPage("Home.html", showDock = true)
         }
 
         @JavascriptInterface
@@ -314,7 +371,6 @@ class MainActivity : AppCompatActivity() {
                 startActivity(intent)
             }
         }
-
         @JavascriptInterface
         fun getInstalledApps(): String {
             val probe = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -347,7 +403,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun onNavAction(action: String) = runOnUiThread {
             when (action) {
-                "home" -> showAssetPage("home.html", showDock = true)
+                "home" -> showAssetPage("Home.html", showDock = true)
                 "recents" -> showAssetPage("recents.html", showDock = true)
                 "note" -> {
                     val noteTab = tabs.firstOrNull { it.id == "smart_note_tab" }
@@ -397,13 +453,12 @@ class MainActivity : AppCompatActivity() {
             return arr.toString()
         }
 
-
         @JavascriptInterface
         fun togglePinRecentTab(id: String, locked: Boolean) {
             tabs.firstOrNull { it.id == id }?.locked = locked
         }
 
-               @JavascriptInterface
+        @JavascriptInterface
         fun openRecentTab(id: String) = runOnUiThread {
             tabs.firstOrNull { it.id == id }?.let { openTab(it) }
         }
@@ -414,7 +469,7 @@ class MainActivity : AppCompatActivity() {
             tabs.removeAll { it.id == id }
         }
 
-               @JavascriptInterface
+        @JavascriptInterface
         fun clearUnlockedRecentTabs() = runOnUiThread {
             tabs.filter { !it.locked }.forEach { it.webView.destroy() }
             tabs.removeAll { !it.locked }
@@ -422,7 +477,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun closeRecentsView() = runOnUiThread {
-            showAssetPage("home.html", showDock = true)
+            showAssetPage("Home.html", showDock = true)
         }
     }
 
@@ -445,17 +500,17 @@ class MainActivity : AppCompatActivity() {
         }
         val card = FrameLayout(ctx).apply {
             layoutParams = LinearLayout.LayoutParams((94 * d).toInt(), (94 * d).toInt())
-            background = android.graphics.drawable.GradientDrawable().apply {
+            background = GradientDrawable().apply {
                 cornerRadius = 26 * d
                 setColor(Color.parseColor("#0C1220"))
                 setStroke((2.2f * d).toInt(), Color.parseColor("#22C55E"))
             }
-            addView(android.widget.ImageView(ctx).apply {
+            addView(ImageView(ctx).apply {
                 setImageResource(R.drawable.ic_app_logo)
                 layoutParams = FrameLayout.LayoutParams((48 * d).toInt(), (48 * d).toInt(), Gravity.CENTER)
             })
         }
-        val title = android.widget.TextView(ctx).apply {
+        val title = TextView(ctx).apply {
             text = "SmartWeb"
             setTextColor(Color.parseColor("#4ADE80"))
             textSize = 23f
@@ -463,15 +518,15 @@ class MainActivity : AppCompatActivity() {
         }
         val track = FrameLayout(ctx).apply {
             layoutParams = LinearLayout.LayoutParams((210 * d).toInt(), (4.5f * d).toInt())
-            background = android.graphics.drawable.GradientDrawable().apply {
+            background = GradientDrawable().apply {
                 cornerRadius = 99f
                 setColor(Color.parseColor("#1FFFFFFF"))
             }
         }
         val fill = View(ctx).apply {
             layoutParams = FrameLayout.LayoutParams((96 * d).toInt(), ViewGroup.LayoutParams.MATCH_PARENT)
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(
                     Color.parseColor("#38BDF8"),
                     Color.parseColor("#22C55E"),

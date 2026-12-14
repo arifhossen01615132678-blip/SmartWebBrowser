@@ -423,7 +423,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
         
-        }
+  
 
     fun toggleGlobalLanguageFromSettings() {
         val cur = prefs.getString("lang", "en")

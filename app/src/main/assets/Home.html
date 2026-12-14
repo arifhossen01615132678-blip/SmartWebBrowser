@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SmartWeb Home</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{
+  width:100%;height:100%;overflow:hidden;
+  background:#0b0e15 linear-gradient(180deg,#1b2230,#0b0e15) center/cover;
+  color:#f3f2ee;font-family:system-ui,-apple-system,sans-serif;
+}
+body.th-neon{background:#060a12 linear-gradient(180deg,#0d2538,#060a12) center/cover}
+body.th-classic{background:#14110e linear-gradient(180deg,#2a231b,#14110e) center/cover}
+body.th-modern{background:#0d101d linear-gradient(160deg,#211c3d,#0d101d) center/cover}
+.home{
+  width:100%;height:100%;display:flex;flex-direction:column;
+  justify-content:space-between;padding:48px 16px 64px;
+}
+body.ly-mid .home{justify-content:center;gap:28px}
+.clk{text-align:center;padding:8px;align-self:center}
+.tm{font-size:44px;font-weight:300;letter-spacing:2px}
+.dt{margin-top:6px;font-size:13px;opacity:.8}
+.clk.t-bold .tm{font-weight:700;letter-spacing:0}
+.clk.t-serif .tm{font-family:Georgia,serif}
+.clk.t-neon .tm{color:#38f9d7;font-weight:600;text-shadow:0 0 14px rgba(56,249,215,.5)}
+.clk.t-card{
+  padding:12px 24px;border-radius:20px;
+  background:rgba(14,16,21,.72);border:1px solid rgba(255,255,255,.22);
+}
+.controls{display:flex;flex-direction:column;gap:10px}
+body.ly-card .controls{
+  padding:14px;border-radius:22px;
+  background:rgba(14,16,21,.82);border:1px solid rgba(255,255,255,.16);
+}
+.url-bar{
+  width:100%;height:48px;display:flex;align-items:center;gap:8px;
+  padding:5px 5px 5px 16px;border-radius:99px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.14);
+}
+body.bx-line .url-bar{border-radius:0;border-width:0 0 1px;background:transparent}
+.url-in{
+  flex:1;min-width:0;border:0;outline:0;background:transparent;
+  color:#f3f2ee;font-size:14px;
+}
+.url-in::placeholder{color:rgba(243,242,238,.42)}
+.go-btn{
+  display:inline-flex;align-items:center;gap:7px;height:36px;
+  padding:0 6px 0 14px;border-radius:99px;flex-shrink:0;
+  border:1px solid rgba(255,255,255,.18);
+  background:linear-gradient(180deg,#252830 0%,#15171c 100%);
+  color:#f6f4ef;font-size:13px;font-weight:500;
+}
+.arrow{
+  width:24px;height:24px;border-radius:99px;display:grid;place-items:center;
+  background:linear-gradient(135deg,#f3ebda 0%,#d8cbb2 100%);
+  color:#141519;
+}
+.row3{display:flex;gap:8px}
+.bt{
+  flex:1;height:42px;border-radius:99px;
+  border:1px solid rgba(255,255,255,.22);
+  background:rgba(14,16,21,.76);color:#f3f2ee;font-size:13px;
+}
+body.bt-out .bt{background:transparent;border:1px solid #f3ebda;color:#f3ebda}
+.view{
+  display:none;position:fixed;inset:0;z-index:20;
+  background:#090b10;padding:42px 16px 24px;flex-direction:column;gap:12px;overflow:auto;
+}
+.view.on{display:flex}
+.panel{
+  width:100%;max-width:440px;margin:auto;padding:14px;border-radius:22px;
+  background:rgba(14,16,21,.95);border:1px solid rgba(255,255,255,.14);
+  display:flex;flex-direction:column;gap:8px;
+}
+.hd{display:flex;justify-content:space-between;align-items:center;color:#f3ebda;font-size:15px}
+.chip{
+  padding:6px 12px;border-radius:99px;border:1px solid rgba(255,255,255,.2);
+  background:rgba(255,255,255,.07);color:#f3f2ee;font-size:12px;
+}
+.acc,.opt{
+  width:100%;display:flex;justify-content:space-between;align-items:center;
+  padding:11px 12px;border-radius:12px;border:0;background:transparent;
+  color:#f3f2ee;font-size:13.5px;text-align:left;
+}
+.sub{display:none;margin:2px 0 6px 12px;padding-left:10px;border-left:1px solid rgba(236,226,205,.22)}
+.grp.on>.sub{display:block}
+.grp.on>.acc{background:rgba(255,255,255,.08);color:#f3ebda}
+.opt.sel{background:linear-gradient(135deg,#f3ebda,#d8cbb2);color:#141519;font-weight:600}
+.demo{
+  min-height:136px;padding:14px;border-radius:18px;
+  background:rgba(11,14,21,.92) center/cover;
+  border:1px solid rgba(243,235,218,.28);
+  display:flex;flex-direction:column;justify-content:center;gap:8px;
+}
+.demo-tag{
+  font-size:11px;letter-spacing:.6px;text-transform:uppercase;
+  color:#f3ebda;opacity:.75;
+}
+.demo-body{display:flex;flex-direction:column;justify-content:center;gap:8px}
+.rg{padding:6px 4px;font-size:12px;color:#dcdad3}
+.rg input{width:100%;margin-top:4px;accent-color:#f3ebda}
+.grid{display:flex;flex-wrap:wrap;gap:12px}
+.tile{
+  width:22%;border:0;background:transparent;color:#f3f2ee;
+  display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;
+}
+.grid.c3 .tile{width:30%}
+.grid.lst .tile{
+  width:100%;flex-direction:row;padding:8px 10px;border-radius:14px;
+  border:1px solid rgba(255,255,255,.14);
+}
+.ico{
+  width:48px;height:48px;border-radius:14px;overflow:hidden;
+  border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);
+  display:grid;place-items:center;color:#f3ebda;font-size:17px;flex-shrink:0;
+}
+.ico.circle{border-radius:99px;border-color:rgba(243,235,218,.45)}
+.ico img{width:100%;height:100%;object-fit:cover}
+.item-row{
+  display:flex;align-items:center;gap:8px;padding:8px 10px 8px 14px;
+  border-radius:99px;border:1px solid rgba(255,255,255,.12);
+  background:rgba(255,255,255,.04);
+}
+.item-name{flex:1;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini{
+  height:28px;padding:0 10px;border-radius:99px;
+  border:1px solid rgba(255,255,255,.18);background:#1b2230;
+  color:#f3f2ee;font-size:11.5px;
+}
+</style>
+</head>
+<body>
+<main class="home" id="homeStage">
+  <div class="clk" id="clk">
+    <div class="tm" id="tm">00:00</div>
+    <div class="dt" id="dt">Today</div>
+  </div>
+  <div class="controls">
+    <div class="url-bar">
+      <input class="url-in" id="browserIn" type="url" enterkeyhint="done" placeholder="Browser">
+      <button class="go-btn" id="goBrowserBtn" type="button">
+        <span>Go</span>
+        <span class="arrow" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg>
+        </span>
+      </button>
+    </div>
+    <div class="url-bar">
+      <input class="url-in" id="webAppIn" type="url" enterkeyhint="done" placeholder="WebApp">
+      <button class="go-btn" id="goWebAppBtn" type="button">
+        <span>Go</span>
+        <span class="arrow" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg>
+        </span>
+      </button>
+    </div>
+    <div class="row3">
+      <button class="bt" id="vpnBtn" type="button">1.1.1.1 OFF</button>
+      <button class="bt" id="appsBtn" type="button">Apps</button>
+      <button class="bt" id="saveBtn" type="button">Save Link</button>
+    </div>
+  </div>
+</main>
+
+<section class="view" id="storeView">
+  <div class="panel">
+    <div class="hd"><span>Save Link</span><button class="chip" data-close="storeView" type="button">Close</button></div>
+    <div class="url-bar"><input class="url-in" id="stName" type="text" placeholder="Link name..."></div>
+    <div class="url-bar">
+      <input class="url-in" id="stUrl" type="url" enterkeyhint="done" placeholder="Paste link...">
+      <button class="chip" id="stAdd" type="button">Save</button>
+    </div>
+    <div id="stList" style="display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto"></div>
+  </div>
+</section>
+
+<section class="view" id="drawerView">
+  <div class="url-bar">
+    <input class="url-in" id="drSearch" type="text" placeholder="Search WebApps...">
+    <button class="chip" data-close="drawerView" type="button">Close</button>
+  </div>
+  <div class="grid" id="drGrid"></div>
+</section>
+
+<section class="view" id="allAppsView">
+  <div class="url-bar">
+    <input class="url-in" id="allSearch" type="text" placeholder="Search phone apps...">
+    <button class="chip" data-close="allAppsView" type="button">Close</button>
+  </div>
+  <div class="grid" id="allGrid"></div>
+</section>
+
+<section class="view" id="browserView">
+  <div class="panel">
+    <div class="hd"><span>Select Browser</span><button class="chip" data-close="browserView" type="button">Close</button></div>
+    <div id="brList" style="display:flex;flex-direction:column;gap:8px"></div>
+  </div>
+</section>
+
+<section class="view" id="custView">
+  <div class="panel">
+    <div class="demo" id="custDemo">
+      <div class="demo-tag" id="demoTag">Live Preview: Theme</div>
+      <div class="demo-body" id="demoBody"></div>
+    </div>
+    <div class="hd">
+      <span>Home Customize</span>
+      <button class="chip" data-close="custView" type="button">Done</button>
+    </div>
+    <div id="custAcc">
+      <div class="grp on" data-sec="theme">
+        <button class="acc" type="button"><span>Theme</span><span>&rsaquo;</span></button>
+        <div class="sub">
+          <button class="opt sel" data-th="base" type="button">Obsidian Pearl</button>
+          <button class="opt" data-th="neon" type="button">Cyber Neon</button>
+          <button class="opt" data-th="classic" type="button">Classic Gold</button>
+          <button class="opt" data-th="modern" type="button">Modern Aurora</button>
+        </div>
+      </div>
+      <div class="grp" data-sec="time">
+        <button class="acc" type="button"><span>Time</span><span>&rsaquo;</span></button>
+        <div class="sub">
+          <div class="rg">Size: <span id="tsVal">44px</span><input id="tsRange" type="range" min="26" max="76" value="44"></div>
+          <button class="opt sel" data-tm="thin" type="button">Thin</button>
+          <button class="opt" data-tm="bold" type="button">Bold</button>
+          <button class="opt" data-tm="serif" type="button">Classic Serif</button>
+          <button class="opt" data-tm="neon" type="button">Neon Glow</button>
+          <button class="opt" data-tm="card" type="button">Glass Card</button>
+        </div>
+      </div>
+      <div class="grp" data-sec="box">
+        <button class="acc" type="button"><span>Boxes &amp; Buttons</span><span>&rsaquo;</span></button>
+        <div class="sub">
+          <div class="rg">Corner: <span id="rdVal">22px</span><input id="rdRange" type="range" min="0" max="26" value="22"></div>
+          <button class="opt sel" data-bx="box" type="button">Full Border</button>
+          <button class="opt" data-bx="line" type="button">Bottom Line</button>
+          <button class="opt sel" data-bt="fill" type="button">Solid Button</button>
+          <button class="opt" data-bt="out" type="button">Outline Button</button>
+          <button class="opt sel" data-ly="bot" type="button">Bottom Layout</button>
+          <button class="opt" data-ly="mid" type="button">Center Layout</button>
+          <button class="opt" data-ly="card" type="button">Wrapped Card</button>
+        </div>
+      </div>
+      <div class="grp" data-sec="drawer">
+        <button class="acc" type="button"><span>App Drawer &amp; Photo</span><span>&rsaquo;</span></button>
+        <div class="sub">
+          <button class="opt" data-dr="c3" type="button">3-Column Grid</button>
+          <button class="opt sel" data-dr="c4" type="button">4-Column Grid</button>
+          <button class="opt" data-dr="lst" type="button">List View</button>
+          <button class="opt" id="pickWall" type="button">Pick Gallery Photo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<script>
+const $ = (id) => document.getElementById(id);
+const bridge = window.SmartBridge;
+let curSec = "theme";
+let rad = "22px";
+let tSize = "44px";
+
+const openView = (id) => {
+  if (id === "custView") renderDemo();
+  $(id).classList.add("on");
+};
+document.querySelectorAll("[data-close]").forEach((b) => {
+  b.onclick = () => $(b.dataset.close).classList.remove("on");
+});
+
+function norm(v) {
+  const s = (v || "").trim();
+  if (!s) return "";
+  return /^https?:\/\//i.test(s) ? s : "https://" + s;
+}
+function tick() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  const t = p(d.getHours() % 12 || 12) + ":" + p(d.getMinutes());
+  $("tm").textContent = t;
+  $("dt").textContent = d.toDateString();
+  const dt = $("demoTm");
+  if (dt) dt.textContent = t;
+  if (bridge && bridge.isVpnOn) {
+    $("vpnBtn").textContent = bridge.isVpnOn() ? "1.1.1.1 ON" : "1.1.1.1 OFF";
+  }
+}
+function renderDemo() {
+  const tag = $("demoTag");
+  const body = $("demoBody");
+  body.style.alignItems = "stretch";
+  $("custDemo").style.backgroundImage = document.body.style.backgroundImage;
+  if (curSec === "time") {
+    tag.textContent = "Live Preview: Time";
+    const c = $("clk").cloneNode(true);
+    c.id = "";
+    c.querySelector(".tm").id = "demoTm";
+    c.querySelector(".tm").style.fontSize = tSize;
+    body.innerHTML = "";
+    body.appendChild(c);
+    tick();
+    return;
+  }
+  if (curSec === "box") {
+    tag.textContent = "Live Preview: Boxes & Buttons";
+    body.style.alignItems = document.body.classList.contains("ly-mid") ? "center" : "stretch";
+    body.innerHTML =
+      '<div class="controls">' +
+      '<div class="url-bar"><input class="url-in" value="Browser" readonly><span class="go-btn"><span>Go</span></span></div>' +
+      '<div class="row3"><button class="bt" type="button">1.1.1.1</button><button class="bt" type="button">Apps</button><button class="bt" type="button">Save Link</button></div>' +
+      "</div>";
+    body.querySelectorAll(".url-bar,.bt").forEach((x) => { x.style.borderRadius = rad; });
+    return;
+  }
+  if (curSec === "drawer") {
+    tag.textContent = "Live Preview: App Drawer";
+    const g = document.createElement("div");
+    g.className = $("drGrid").className;
+    ["Google", "YouTube", "GitHub"].forEach((name) => {
+      const tile = document.createElement("div");
+      tile.className = "tile";
+      tile.innerHTML = '<span class="ico">' + name[0] + "</span><span>" + name + "</span>";
+      g.appendChild(tile);
+    });
+    body.innerHTML = "";
+    body.appendChild(g);
+    return;
+  }
+  tag.textContent = "Live Preview: Theme";
+  body.innerHTML =
+    '<div class="row3"><div class="url-bar" style="flex:1"><input class="url-in" value="Browser" readonly></div><button class="bt" style="max-width:96px" type="button">Save Link</button></div>';
+  body.querySelectorAll(".url-bar,.bt").forEach((x) => { x.style.borderRadius = rad; });
+}
+tick();
+setInterval(tick, 2000);
+
+
+function launchBrowser() {
+  const u = norm($("browserIn").value);
+  if (!u) return;
+  if (bridge && bridge.openBrowser) bridge.openBrowser(u);
+}
+function launchWebApp() {
+  const u = norm($("webAppIn").value);
+  if (!u) return;
+  $("webAppIn").value = "";
+  if (bridge && bridge.openWebApp) bridge.openWebApp(u, "");
+}
+$("goBrowserBtn").onclick = launchBrowser;
+$("goWebAppBtn").onclick = launchWebApp;
+$("browserIn").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") launchBrowser();
+});
+$("webAppIn").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") launchWebApp();
+});
+let lastTap = 0;
+$("browserIn").addEventListener("touchend", () => {
+  const now = Date.now();
+  if (now - lastTap < 290) renderBrowsers();
+  lastTap = now;
+});
+$("browserIn").addEventListener("dblclick", renderBrowsers);
+$("vpnBtn").onclick = () => {
+  if (bridge && bridge.toggleVpn) bridge.toggleVpn();
+};
+function getLinks() {
+  try {
+    return JSON.parse((bridge && bridge.getSavedLinks && bridge.getSavedLinks()) || "[]");
+  } catch {
+    return [];
+  }
+}
+function renderStore() {
+  const box = $("stList");
+  box.innerHTML = "";
+  getLinks().forEach((it) => {
+    const r = document.createElement("div");
+    r.className = "item-row";
+    const nm = document.createElement("span");
+    nm.className = "item-name";
+    nm.textContent = it.name;
+    const b1 = document.createElement("button");
+    b1.className = "mini";
+    b1.textContent = "WebApp";
+    b1.onclick = () => {
+      $("storeView").classList.remove("on");
+      bridge && bridge.openWebApp && bridge.openWebApp(it.url, it.name);
+    };
+    const b2 = document.createElement("button");
+    b2.className = "mini";
+    b2.textContent = "Browser";
+    b2.onclick = () => {
+      $("storeView").classList.remove("on");
+      bridge && bridge.openBrowser && bridge.openBrowser(it.url);
+    };
+    r.append(nm, b1, b2);
+    box.appendChild(r);
+  });
+}
+$("saveBtn").onclick = () => { renderStore(); openView("storeView"); };
+$("stAdd").onclick = () => {
+  const u = norm($("stUrl").value);
+  if (!u) return;
+  const nm = $("stName").value.trim() || u.replace(/^https?:\/\//i, "").split("/")[0];
+  if (bridge && bridge.saveLink) bridge.saveLink(nm, u);
+  $("stName").value = "";
+  $("stUrl").value = "";
+  renderStore();
+};
+function renderDrawer() {
+  const q = $("drSearch").value.trim().toLowerCase();
+  const g = $("drGrid");
+  g.innerHTML = "";
+  if (!q) {
+    const all = document.createElement("button");
+    all.className = "tile";
+    all.innerHTML = '<span class="ico circle"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2.5"/><circle cx="12" cy="18" r="1"/></svg></span><span>All Apps</span>';
+    all.onclick = renderAllApps;
+    g.appendChild(all);
+  }
+  getLinks().filter((x) => !q || x.name.toLowerCase().includes(q)).forEach((it) => {
+    let host = "";
+    try { host = new URL(it.url).hostname; } catch {}
+    const t = document.createElement("button");
+    t.className = "tile";
+    const ic = document.createElement("span");
+    ic.className = "ico";
+    ic.textContent = it.name.slice(0, 1).toUpperCase();
+    if (host) {
+      const im = document.createElement("img");
+      im.src = "https://google.com" + encodeURIComponent(host);
+      im.onload = () => { ic.textContent = ""; ic.appendChild(im); };
+    }
+    const lb = document.createElement("span");
+    lb.textContent = it.name;
+    t.append(ic, lb);
+    t.onclick = () => {
+      $("drawerView").classList.remove("on");
+      bridge && bridge.openWebApp && bridge.openWebApp(it.url, it.name);
+    };
+    g.appendChild(t);
+  });
+}
+$("appsBtn").onclick = () => {
+  $("drSearch").value = "";
+  renderDrawer();
+  openView("drawerView");
+};
+$("drSearch").oninput = renderDrawer;
+
+function renderAllApps() {
+  $("drawerView").classList.remove("on");
+  const list = (() => {
+    try {
+      return JSON.parse((bridge && bridge.getInstalledApps && bridge.getInstalledApps()) || "[]");
+    } catch {
+      return [];
+    }
+  })();
+  const q = $("allSearch").value.trim().toLowerCase();
+  const g = $("allGrid");
+  g.innerHTML = "";
+  list.filter((a) => !q || a.name.toLowerCase().includes(q)).forEach((a) => {
+    const t = document.createElement("button");
+    t.className = "tile";
+    const ic = document.createElement("span");
+    ic.className = "ico";
+    ic.textContent = a.name.slice(0, 1).toUpperCase();
+    const lb = document.createElement("span");
+    lb.textContent = a.name;
+    t.append(ic, lb);
+    t.onclick = () => {
+      $("allAppsView").classList.remove("on");
+      bridge && bridge.launchApp && bridge.launchApp(a.pkg, a.name);
+    };
+  });
+  openView("allAppsView");
+}
+$("allSearch").oninput = renderAllApps;
+
+function renderBrowsers() {
+  const list = (() => {
+    try {
+      return JSON.parse((bridge && bridge.getInstalledBrowsers && bridge.getInstalledBrowsers()) || "[]");
+    } catch {
+      return [];
+    }
+  })();
+  const box = $("brList");
+  box.innerHTML = "";
+  list.forEach((b) => {
+    const r = document.createElement("button");
+    r.className = "item-row";
+    r.style.color = "#f3f2ee";
+    r.textContent = b.name;
+    r.onclick = () => {
+      bridge && bridge.selectBrowser && bridge.selectBrowser(b.pkg, b.name);
+      $("browserView").classList.remove("on");
+    };
+    box.appendChild(r);
+  });
+  openView("browserView");
+}
+
+let holdT = null;
+$("homeStage").addEventListener("pointerdown", (e) => {
+  if (!e.target.closest("input,button")) holdT = setTimeout(() => openView("custView"), 450);
+});
+["pointerup", "pointercancel"].forEach((ev) => $("homeStage").addEventListener(ev, () => clearTimeout(holdT)));
+
+$("tsRange").oninput = (e) => {
+  tSize = e.target.value + "px";
+  $("tm").style.fontSize = tSize;
+  $("tsVal").textContent = tSize;
+  renderDemo();
+};
+$("rdRange").oninput = (e) => {
+  rad = e.target.value + "px";
+  $("rdVal").textContent = rad;
+  document.querySelectorAll(".url-bar,.bt").forEach((x) => { x.style.borderRadius = rad; });
+  renderDemo();
+};
+$("pickWall").onclick = () => {
+  if (bridge && bridge.pickWallpaper) bridge.pickWallpaper();
+};
+$("custAcc").onclick = (e) => {
+  const a = e.target.closest(".acc");
+  if (a) {
+    const g = a.parentNode;
+    const on = !g.classList.contains("on");
+    document.querySelectorAll("#custAcc .grp").forEach((x) => x.classList.remove("on"));
+    if (on) {
+      g.classList.add("on");
+      curSec = g.dataset.sec || "theme";
+      renderDemo();
+    }
+    return;
+  }
+  const o = e.target.closest(".opt");
+  if (!o) return;
+  const grpKey = ["th", "tm", "bx", "bt", "ly", "dr"].find((k) => o.dataset[k]);
+  if (grpKey) {
+    o.parentNode.querySelectorAll(".opt[data-" + grpKey + "]").forEach((x) => x.classList.remove("sel"));
+  } else {
+    o.parentNode.querySelectorAll(".opt").forEach((x) => x.classList.remove("sel"));
+  }
+  o.classList.add("sel");
+  if (o.dataset.th) {
+    document.body.classList.remove("th-neon", "th-classic", "th-modern");
+    if (o.dataset.th !== "base") document.body.classList.add("th-" + o.dataset.th);
+  }
+  if (o.dataset.tm) {
+    $("clk").className = "clk" + (o.dataset.tm === "thin" ? "" : " t-" + o.dataset.tm);
+  }
+  if (o.dataset.bx) document.body.classList.toggle("bx-line", o.dataset.bx === "line");
+  if (o.dataset.bt) document.body.classList.toggle("bt-out", o.dataset.bt === "out");
+  if (o.dataset.ly) {
+    document.body.classList.remove("ly-mid", "ly-card");
+    if (o.dataset.ly !== "bot") document.body.classList.add("ly-" + o.dataset.ly);
+  }
+  if (o.dataset.dr) {
+    $("drGrid").classList.remove("c3", "lst");
+    if (o.dataset.dr !== "c4") $("drGrid").classList.add(o.dataset.dr);
+  }
+  renderDemo();
+};
+</script>
+</body>
+</html>
+
+  renderDemo();
+};
+</script>
+</body>
+</html>
+
+  renderDemo();
+};
+</script>
+</body>
+</html>

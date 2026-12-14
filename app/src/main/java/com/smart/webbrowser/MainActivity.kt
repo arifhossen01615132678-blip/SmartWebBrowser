@@ -1,12 +1,16 @@
 package com.smart.webbrowser
 
 import android.annotation.SuppressLint
+import android.app.Dialog
 import android.content.*
 import android.content.pm.ActivityInfo
 import android.graphics.*
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.*
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.*
 import android.webkit.*
 import android.widget.*
@@ -34,10 +38,10 @@ class MainActivity : AppCompatActivity() {
     private val clockHandler = Handler(Looper.getMainLooper())
     private var customVideoView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
-
     data class WebAppItem(val name: String, val url: String, val webView: WebView, var isDesktop: Boolean, var pinned: Boolean = false)
     private val activeWebApps = mutableListOf<WebAppItem>()
     private var currentWebAppIndex = -1
+
     private lateinit var bgWallpaper: ImageView
     private lateinit var themeTintOverlay: View
     private lateinit var webAppSection: FrameLayout
@@ -55,6 +59,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var navCornerOrb: TextView
     private lateinit var splashOverlayView: LinearLayout
     private var selectionBar: LinearLayout? = null
+    private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
 
     private val pickWallpaperLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -63,6 +68,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val webFileChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val uris = if (res.resultCode == RESULT_OK && res.data != null) {
+            val d = res.data!!
+            if (d.clipData != null) Array(d.clipData!!.itemCount) { i -> d.clipData!!.getItemAt(i).uri }
+            else if (d.data != null) arrayOf(d.data!!) else null
+        } else null
+        fileUploadCallback?.onReceiveValue(uris)
+        fileUploadCallback = null
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -120,6 +134,9 @@ class MainActivity : AppCompatActivity() {
             smartNoteSection.setPadding(0, sys.top, 0, 0)
             val bottomPad = maxOf((52 * d).toInt(), ime.bottom + (10 * d).toInt())
             webAppCreatorView.setPadding((16 * d).toInt(), 0, (16 * d).toInt(), bottomPad)
+            val padLp = laptopTrackpadBox.layoutParams as FrameLayout.LayoutParams
+            padLp.bottomMargin = maxOf((48 * d).toInt(), ime.bottom + (8 * d).toInt())
+            laptopTrackpadBox.layoutParams = padLp
             androidSystemNavBar.layoutParams.height = (40 * d).toInt() + sys.bottom
             androidSystemNavBar.setPadding(0, 0, 0, sys.bottom)
             insets
@@ -138,11 +155,12 @@ class MainActivity : AppCompatActivity() {
         }
         clockHandler.post(tick)
     }
+    @SuppressLint("ClickableViewAccessibility")
     private fun setupWebAppLauncher() {
         btnQuick1111Vpn.setOnClickListener {
             SmartVpnHelper.toggle1111VpnInvisible(this, isBn) { updateVpnStatusLabel() }
         }
-        findViewById<TextView>(R.id.btnSavedAppsFolder).setOnClickListener { showSavedAppsFolderSheet() }
+        findViewById<TextView>(R.id.btnSavedAppsFolder).setOnClickListener { showFullAppDrawer() }
         findViewById<Button>(R.id.btnLaunchWebApp).setOnClickListener {
             var url = findViewById<EditText>(R.id.etWebAppUrl).text.toString().trim()
             if (url.isEmpty()) return@setOnClickListener
@@ -153,6 +171,16 @@ class MainActivity : AppCompatActivity() {
             findViewById<EditText>(R.id.etWebAppUrl).setText("")
             openWebAppInTab(name, url, SmartProFeatures.isDesktopMode, false)
         }
+        var swipeStartY = 0f
+        webAppCreatorView.setOnTouchListener { _, ev ->
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> { swipeStartY = ev.rawY; false }
+                MotionEvent.ACTION_UP -> {
+                    if (swipeStartY - ev.rawY > 180f) { showFullAppDrawer(); true } else false
+                }
+                else -> false
+            }
+        }
     }
 
     private fun saveWebAppRecord(name: String, url: String) {
@@ -161,26 +189,92 @@ class MainActivity : AppCompatActivity() {
         arr.put(JSONObject().put("name", name).put("url", url).put("pinned", false))
         prefs.edit().putString("pro_webapps", arr.toString()).apply()
     }
+    private fun showFullAppDrawer() {
+        val dlg = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.parseColor("#E6090D16")))
+        val d = resources.displayMetrics.density
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#E6090D16"))
+            setPadding((16 * d).toInt(), (42 * d).toInt(), (16 * d).toInt(), (24 * d).toInt())
+        }
+        val hdr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val searchBox = EditText(this).apply {
+            hint = "Search WebApps..."
+            setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#94A3B8"))
+            background = SmartProFeatures.makeMinimalCard("#19202E", 14f)
+            setPadding((14 * d).toInt(), (10 * d).toInt(), (14 * d).toInt(), (10 * d).toInt())
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setSingleLine(true)
+        }
+        val closeBtn = TextView(this).apply {
+            text = "Close"; setTextColor(Color.parseColor("#38BDF8")); textSize = 13.5f
+            setPadding((14 * d).toInt(), (8 * d).toInt(), (6 * d).toInt(), (8 * d).toInt())
+            setOnClickListener { dlg.dismiss() }
+        }
+        hdr.addView(searchBox); hdr.addView(closeBtn)
+        root.addView(hdr)
 
-    private fun showSavedAppsFolderSheet() {
-        val raw = JSONArray(prefs.getString("pro_webapps", "[]"))
-        val items = MutableList(raw.length()) { i -> raw.getJSONObject(i) }
-        items.sortByDescending { it.optBoolean("pinned", false) }
-        val labels = items.map { (if (it.optBoolean("pinned", false)) "[PIN] " else "") + it.getString("name") }
-        if (labels.isEmpty()) { Toast.makeText(this, "No saved apps yet", Toast.LENGTH_SHORT).show(); return }
-        SmartProFeatures.showDarkOptionSheet(this, "Saved Apps", labels, -1) { idx ->
-            val obj = items[idx]
-            val n = obj.getString("name"); val u = obj.getString("url"); val p = obj.optBoolean("pinned", false)
-            val actions = listOf("Open App", "Open 2nd Account", if (p) "Unpin App" else "Pin App", "Remove App")
-            SmartProFeatures.showDarkOptionSheet(this, n, actions, -1) { a ->
-                when (a) {
-                    0 -> openWebAppInTab(n, u, SmartProFeatures.isDesktopMode, false)
-                    1 -> openWebAppInTab("$n (2)", u, false, true)
-                    2 -> { obj.put("pinned", !p); val nx = JSONArray(); items.forEach { nx.put(it) }; prefs.edit().putString("pro_webapps", nx.toString()).apply() }
-                    3 -> { items.removeAt(idx); val nx = JSONArray(); items.forEach { nx.put(it) }; prefs.edit().putString("pro_webapps", nx.toString()).apply() }
+        val grid = GridLayout(this).apply { columnCount = 4; setPadding(0, (18 * d).toInt(), 0, 0) }
+        fun populate(query: String) {
+            grid.removeAllViews()
+            val raw = JSONArray(prefs.getString("pro_webapps", "[]"))
+            val items = MutableList(raw.length()) { i -> raw.getJSONObject(i) }
+            items.sortByDescending { it.optBoolean("pinned", false) }
+            val q = query.trim().lowercase()
+            val cellW = (resources.displayMetrics.widthPixels - (32 * d).toInt()) / 4
+            items.filter { q.isEmpty() || it.getString("name").lowercase().contains(q) }.forEach { obj ->
+                val name = obj.getString("name"); val url = obj.getString("url"); val pinned = obj.optBoolean("pinned", false)
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    setPadding(6, 12, 6, 14)
+                    layoutParams = GridLayout.LayoutParams().apply { width = cellW; height = ViewGroup.LayoutParams.WRAP_CONTENT }
+                    setOnClickListener { dlg.dismiss(); openWebAppInTab(name, url, SmartProFeatures.isDesktopMode, false) }
+                    setOnLongClickListener {
+                        val acts = listOf("Open 2nd Account", "Desktop Mode", if (pinned) "Unpin App" else "Pin App", "Remove App")
+                        SmartProFeatures.showDarkOptionSheet(this@MainActivity, name, acts, -1) { a ->
+                            when (a) {
+                                0 -> { dlg.dismiss(); openWebAppInTab("$name (2)", url, false, true) }
+                                1 -> { dlg.dismiss(); openWebAppInTab(name, url, true, false) }
+                                2 -> {
+                                    obj.put("pinned", !pinned)
+                                    val nx = JSONArray(); items.forEach { nx.put(it) }
+                                    prefs.edit().putString("pro_webapps", nx.toString()).apply()
+                                    populate(searchBox.text.toString())
+                                }
+                                3 -> {
+                                    items.remove(obj)
+                                    val nx = JSONArray(); items.forEach { nx.put(it) }
+                                    prefs.edit().putString("pro_webapps", nx.toString()).apply()
+                                    populate(searchBox.text.toString())
+                                }
+                            }
+                        }
+                        true
+                    }
                 }
+                cell.addView(TextView(this).apply {
+                    text = name.take(1).uppercase()
+                    setTextColor(Color.WHITE); textSize = 18f; gravity = Gravity.CENTER
+                    background = SmartProFeatures.makeMinimalCard(if (pinned) "#1E3A8A" else "#1B2230", 16f, if (pinned) "#38BDF8" else null)
+                    layoutParams = LinearLayout.LayoutParams((52 * d).toInt(), (52 * d).toInt())
+                })
+                cell.addView(TextView(this).apply {
+                    text = if (pinned) "* $name" else name
+                    setTextColor(Color.WHITE); textSize = 11f; gravity = Gravity.CENTER; maxLines = 1
+                    setPadding(0, 6, 0, 0)
+                })
+                grid.addView(cell)
             }
         }
+        searchBox.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { populate(s?.toString() ?: "") }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        populate("")
+        root.addView(ScrollView(this).apply { addView(grid) })
+        dlg.setContentView(root); dlg.show()
     }
     @SuppressLint("SetJavaScriptEnabled")
     private fun createStandaloneWebView(incognito: Boolean, isDesktop: Boolean): WebView =
@@ -191,21 +285,92 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }.apply {
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            overScrollMode = View.OVER_SCROLL_NEVER
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
             settings.apply {
-                javaScriptEnabled = true; domStorageEnabled = !incognito; databaseEnabled = !incognito
-                useWideViewPort = true; loadWithOverviewMode = true; mediaPlaybackRequiresUserGesture = false
-                setSupportZoom(true); builtInZoomControls = true; displayZoomControls = false
+                javaScriptEnabled = true
+                domStorageEnabled = !incognito
+                databaseEnabled = !incognito
+                useWideViewPort = isDesktop
+                loadWithOverviewMode = isDesktop
+                mediaPlaybackRequiresUserGesture = false
+                setSupportZoom(true)
+                builtInZoomControls = true
+                displayZoomControls = false
+                allowFileAccess = true
+                allowContentAccess = true
                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                 if (isDesktop) userAgentString = SmartProFeatures.WINDOWS_11_UA
             }
-            setDownloadListener { url, _, cd, mime, _ -> SmartDownloadManager.startInAppDownload(this@MainActivity, isBn, url, cd, mime) }
+            val cm = CookieManager.getInstance()
+            cm.setAcceptCookie(!incognito)
+            cm.setAcceptThirdPartyCookies(this, !incognito)
+            setDownloadListener { url, _, cd, mime, _ ->
+                SmartDownloadManager.startInAppDownload(this@MainActivity, isBn, url, cd, mime)
+            }
+            setOnLongClickListener {
+                val res = hitTestResult
+                val target = res.extra ?: return@setOnLongClickListener false
+                if (!target.startsWith("http")) return@setOnLongClickListener false
+                val isImg = res.type == WebView.HitTestResult.IMAGE_TYPE ||
+                    res.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+                val opts = mutableListOf("Open in New Tab", "Open 2nd Account", "Copy URL")
+                if (isImg) opts.add("Download Image")
+                SmartProFeatures.showDarkOptionSheet(this@MainActivity, target.take(40), opts, -1) { w ->
+                    when (w) {
+                        0 -> openWebAppInTab(Uri.parse(target).host ?: "Tab", target, isDesktop, false)
+                        1 -> openWebAppInTab("Clone", target, isDesktop, true)
+                        2 -> (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                            .setPrimaryClip(ClipData.newPlainText("URL", target))
+                        3 -> SmartDownloadManager.startInAppDownload(this@MainActivity, isBn, target, "", "image/jpeg")
+                    }
+                }
+                true
+            }
             webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val req = request?.url?.toString() ?: return false
+                    if (req.startsWith("http://") || req.startsWith("https://")) view?.loadUrl(req)
+                    return true
+                }
                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? =
-                    if (SmartProFeatures.shouldBlockAd(request?.url?.host)) SmartProFeatures.emptyResponse() else super.shouldInterceptRequest(view, request)
-                override fun onPageFinished(view: WebView?, url: String?) = SmartProFeatures.injectSmartWebScripts(view, true, isDesktop, "")
+                    if (SmartProFeatures.shouldBlockAd(request?.url?.host)) SmartProFeatures.emptyResponse()
+                    else super.shouldInterceptRequest(view, request)
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    CookieManager.getInstance().flush()
+                }
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    CookieManager.getInstance().flush()
+                    SmartProFeatures.injectSmartWebScripts(view, true, isDesktop, "")
+                }
             }
             webChromeClient = object : WebChromeClient() {
+                override fun onPermissionRequest(request: PermissionRequest?) {
+                    runOnUiThread { request?.grant(request.resources) }
+                }
+                override fun onShowFileChooser(
+                    wv: WebView?,
+                    cb: ValueCallback<Array<Uri>>?,
+                    params: FileChooserParams?
+                ): Boolean {
+                    fileUploadCallback?.onReceiveValue(null)
+                    fileUploadCallback = cb
+                    return try {
+                        val intent = params?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                        }
+                        webFileChooserLauncher.launch(intent)
+                        true
+                    } catch (_: Exception) {
+                        fileUploadCallback = null
+                        false
+                    }
+                }
                 override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                     if (customVideoView != null) { callback?.onCustomViewHidden(); return }
                     customVideoView = view; customViewCallback = callback
@@ -256,8 +421,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupVectorNavAndTrackpad() {
+        val root = findViewById<FrameLayout>(R.id.rootContainer)
         SmartTrackpadOverlay.attachToBox(
-            activity = this, isBn = isBn, rootContainer = findViewById(R.id.rootContainer),
+            activity = this, isBn = isBn, rootContainer = root,
             trackpadBox = laptopTrackpadBox, pointerView = virtualMousePointer,
             getActiveWebView = { if (currentMode == 1) smartNoteWebView else activeWebApps.getOrNull(currentWebAppIndex)?.webView },
             onDispatchClick = { cx, cy, isRight -> dispatchCursorClick(cx, cy, isRight) }
@@ -286,29 +452,44 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#111622"))
             setPadding(24, 24, 24, 30)
         }
-        val hdr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val hdr = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         hdr.addView(TextView(this).apply {
             text = "Running Apps (${activeWebApps.size})"
-            setTextColor(Color.WHITE); textSize = 16f
+            setTextColor(Color.WHITE)
+            textSize = 16f
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
         hdr.addView(TextView(this).apply {
-            text = "Close Unpinned"; setTextColor(Color.parseColor("#F87171")); textSize = 12.5f
+            text = "Close Unpinned"
+            setTextColor(Color.parseColor("#F87171"))
+            textSize = 12.5f
             setOnClickListener {
                 activeWebApps.filter { !it.pinned }.forEach { it.webView.destroy() }
                 activeWebApps.removeAll { !it.pinned }
-                selectWebAppTab(activeWebApps.size - 1); dlg.dismiss()
+                selectWebAppTab(activeWebApps.size - 1)
+                dlg.dismiss()
             }
         })
         root.addView(hdr)
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 18, 0, 8) }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 18, 0, 8)
+        }
         activeWebApps.sortedByDescending { it.pinned }.forEach { item ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 background = SmartProFeatures.makeMinimalCard("#1B2230", 14f)
                 setPadding(12, 12, 12, 12)
-                layoutParams = LinearLayout.LayoutParams(300, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = 14 }
-                setOnClickListener { dlg.dismiss(); selectWebAppTab(activeWebApps.indexOf(item)) }
+                layoutParams = LinearLayout.LayoutParams(300, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = 14
+                }
+                setOnClickListener {
+                    dlg.dismiss()
+                    selectWebAppTab(activeWebApps.indexOf(item))
+                }
             }
             val thumb = ImageView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 240)
@@ -316,46 +497,93 @@ class MainActivity : AppCompatActivity() {
             }
             if (item.webView.width > 0 && item.webView.height > 0) {
                 val bmp = Bitmap.createBitmap(item.webView.width, item.webView.height, Bitmap.Config.ARGB_8888)
-                item.webView.draw(Canvas(bmp)); thumb.setImageBitmap(bmp)
+                item.webView.draw(Canvas(bmp))
+                thumb.setImageBitmap(bmp)
             }
             card.addView(thumb)
-            val foot = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 8, 0, 0) }
+            val foot = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 8, 0, 0)
+            }
             foot.addView(TextView(this).apply {
                 text = (if (item.pinned) "[PIN] " else "") + item.name
-                setTextColor(Color.WHITE); textSize = 12f; maxLines = 1
+                setTextColor(Color.WHITE)
+                textSize = 12f
+                maxLines = 1
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             })
             foot.addView(TextView(this).apply {
-                text = "Pin"; setTextColor(Color.parseColor("#38BDF8")); textSize = 11.5f
+                text = "Pin"
+                setTextColor(Color.parseColor("#38BDF8"))
+                textSize = 11.5f
                 setPadding(8, 2, 8, 2)
-                setOnClickListener { item.pinned = !item.pinned; dlg.dismiss(); showLiveRecentsSheet() }
+                setOnClickListener {
+                    item.pinned = !item.pinned
+                    dlg.dismiss()
+                    showLiveRecentsSheet()
+                }
             })
-            card.addView(foot); row.addView(card)
+            card.addView(foot)
+            row.addView(card)
         }
         root.addView(HorizontalScrollView(this).apply { addView(row) })
-        dlg.setContentView(root); dlg.show()
+        dlg.setContentView(root)
+        dlg.show()
     }
     private fun showMasterAppMenu() {
-        val opts = listOf(
+        val active = activeWebApps.getOrNull(currentWebAppIndex)
+        val root = findViewById<FrameLayout>(R.id.rootContainer)
+        val opts = mutableListOf(
             "Toggle Cursor Trackpad",
+            "Trackpad Settings",
             "Auto-Paste List",
             "Toggle 1.1.1.1 VPN",
             if (currentMode == 1) "Switch to WebApp Hub" else "Switch to Smart Note",
             "Wallpaper",
+            "Cloud Backup",
             "App Settings"
         )
+        if (currentMode == 0 && active != null) {
+            opts.add(1, if (active.isDesktop) "Switch to Mobile View" else "Switch to Desktop View")
+            opts.add(2, "Reload Current WebApp")
+            opts.add(3, "Close Current WebApp")
+        }
         SmartProFeatures.showDarkOptionSheet(this, "Smart App Menu", opts, -1) { w ->
-            when (w) {
-                0 -> {
-                    val show = laptopTrackpadBox.visibility != View.VISIBLE
-                    laptopTrackpadBox.visibility = if (show) View.VISIBLE else View.GONE
-                    virtualMousePointer.visibility = if (show) View.VISIBLE else View.GONE
+            when (opts[w]) {
+                "Toggle Cursor Trackpad" -> {
+                    if (laptopTrackpadBox.visibility == View.VISIBLE) {
+                        laptopTrackpadBox.visibility = View.GONE
+                        virtualMousePointer.visibility = View.GONE
+                    } else {
+                        SmartTrackpadOverlay.showActivePadMode(root, laptopTrackpadBox, virtualMousePointer)
+                    }
                 }
-                1 -> SmartTrackpadOverlay.showPasteQueueSetupDialog(this, isBn)
-                2 -> SmartVpnHelper.toggle1111VpnInvisible(this, isBn) { updateVpnStatusLabel() }
-                3 -> switchMode(if (currentMode == 1) 0 else 1)
-                4 -> pickWallpaperLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                5 -> SmartProFeatures.showGlobalHomeSettings(
+                "Trackpad Settings" -> SmartTrackpadOverlay.openTrackpadSettingsSheet(
+                    this, root, laptopTrackpadBox, virtualMousePointer
+                ) {
+                    if (currentMode == 1) smartNoteWebView
+                    else activeWebApps.getOrNull(currentWebAppIndex)?.webView
+                }
+                "Switch to Desktop View", "Switch to Mobile View" -> active?.let {
+                    it.isDesktop = !it.isDesktop
+                    it.webView.settings.userAgentString = if (it.isDesktop) SmartProFeatures.WINDOWS_11_UA else null
+                    it.webView.settings.useWideViewPort = it.isDesktop
+                    it.webView.settings.loadWithOverviewMode = it.isDesktop
+                    it.webView.reload()
+                }
+                "Reload Current WebApp" -> active?.webView?.reload()
+                "Close Current WebApp" -> {
+                    active?.webView?.destroy()
+                    if (currentWebAppIndex in activeWebApps.indices) activeWebApps.removeAt(currentWebAppIndex)
+                    selectWebAppTab(activeWebApps.size - 1)
+                }
+                "Auto-Paste List" -> SmartTrackpadOverlay.showPasteQueueSetupDialog(this, isBn)
+                "Toggle 1.1.1.1 VPN" -> SmartVpnHelper.toggle1111VpnInvisible(this, isBn) { updateVpnStatusLabel() }
+                "Switch to WebApp Hub", "Switch to Smart Note" -> switchMode(if (currentMode == 1) 0 else 1)
+                "Wallpaper" -> pickWallpaperLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                "Cloud Backup" -> SmartCloudBackup.showCloudBackupSheet(this, isBn) { applyThemeAndWallpaper() }
+                "App Settings" -> SmartProFeatures.showGlobalHomeSettings(
                     this, isBn,
                     { pickWallpaperLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     { applyThemeAndWallpaper() }
@@ -363,7 +591,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
-
     private fun hideSelectionBar() {
         selectionBar?.let { (it.parent as? ViewGroup)?.removeView(it) }
         selectionBar = null
@@ -374,7 +601,8 @@ class MainActivity : AppCompatActivity() {
         val target: View = if (currentMode == 1) smartNoteWebView
         else activeWebApps.getOrNull(currentWebAppIndex)?.webView ?: webAppCreatorView
         val loc = IntArray(2); target.getLocationOnScreen(loc)
-        val rx = cx - loc[0]; val ry = cy - loc[1]
+        val rx = cx - loc[0] + (SmartTrackpadOverlay.clickAreaRadiusPx * 0.25f)
+        val ry = cy - loc[1] + (SmartTrackpadOverlay.clickAreaRadiusPx * 0.25f)
         val now = SystemClock.uptimeMillis()
         target.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, rx, ry, 0))
         val delay = if (isRightClick) 650L else 35L
@@ -425,6 +653,21 @@ class MainActivity : AppCompatActivity() {
         root.addView(bar)
     }
 
+    inner class AndroidNoteBridge {
+        @JavascriptInterface
+        fun onTextCopied(txt: String) {
+            runOnUiThread {
+                (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                    .setPrimaryClip(ClipData.newPlainText("SmartNote", txt))
+            }
+        }
+
+        @JavascriptInterface
+        fun getClipboardText(): String =
+            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                .primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+    }
+
     private fun switchMode(mode: Int) {
         currentMode = mode
         webAppSection.visibility = if (mode == 0) View.VISIBLE else View.GONE
@@ -439,6 +682,7 @@ class MainActivity : AppCompatActivity() {
         smartNoteWebView.settings.apply {
             javaScriptEnabled = true; domStorageEnabled = true; databaseEnabled = true; allowFileAccess = true
         }
+        smartNoteWebView.addJavascriptInterface(AndroidNoteBridge(), "AndroidNoteBridge")
         smartNoteWebView.loadUrl("file:///android_asset/smart_note.html")
     }
 
@@ -478,5 +722,10 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+    }
+
+    override fun onPause() {
+        super.onPause()
+        CookieManager.getInstance().flush()
     }
 }

@@ -422,6 +422,13 @@ class MainActivity : AppCompatActivity() {
             showAssetPage("home.html", showDock = true)
         }
     }
+        @JavascriptInterface
+        fun closeRecentsView() = runOnUiThread {
+            showAssetPage("home.html", showDock = true)
+        }
+    }
+
+    fun toggleGlobalLanguageFromSettings() {
 
     fun toggleGlobalLanguageFromSettings() {
         val cur = prefs.getString("lang", "en")

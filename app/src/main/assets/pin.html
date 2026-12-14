@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Enter the PIN</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{
+  width:100%;height:100%;overflow:hidden;
+  background:#090c13 linear-gradient(180deg,#161e2e 0%,#090c13 74%);
+  color:#f3f2ee;font-family:system-ui,-apple-system,sans-serif;
+}
+.stage{
+  width:100%;height:100%;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:42px 24px 36vh;
+  transition:transform .3s cubic-bezier(.22,1,.36,1),opacity .25s ease;
+}
+.stage.gone{transform:scale(1.06);opacity:0;pointer-events:none}
+.title{
+  font-size:20px;font-weight:500;letter-spacing:.4px;
+  color:#f3ebda;margin-bottom:16px;text-align:center;
+}
+.pin-box{
+  width:100%;max-width:300px;height:58px;border-radius:18px;
+  background:rgba(14,16,21,.45);
+  border:1px solid rgba(255,255,255,.16);
+  box-shadow:0 8px 24px rgba(0,0,0,.38),inset 0 0 12px rgba(255,255,255,.04);
+  display:flex;align-items:center;justify-content:center;gap:22px;cursor:pointer;
+  transition:border-color .2s ease,box-shadow .2s ease;
+}
+.pin-box.active{border-color:rgba(243,235,218,.45)}
+.pin-box.ok{border-color:rgba(94,234,212,.75);box-shadow:0 0 22px rgba(94,234,212,.28)}
+.pin-box.err{border-color:rgba(248,113,113,.8);animation:shake .34s ease}
+.dot{
+  width:13px;height:13px;border-radius:99px;
+  border:1.5px solid rgba(243,235,218,.6);background:transparent;
+  transition:transform .18s cubic-bezier(.34,1.56,.64,1),background .15s ease;
+}
+.dot.fill{background:#f3ebda;border-color:#f3ebda;transform:scale(1.22)}
+.pad-sheet{
+  position:fixed;left:0;right:0;bottom:0;
+  padding:14px 24px 30px;
+  display:flex;justify-content:center;
+  transform:translateY(105%);opacity:0;pointer-events:none;
+  transition:transform .3s cubic-bezier(.22,1,.36,1),opacity .22s ease;
+}
+.pad-sheet.open{transform:translateY(0);opacity:1;pointer-events:auto}
+.pad{
+  width:100%;max-width:296px;
+  display:grid;grid-template-columns:repeat(3,1fr);
+  justify-items:center;gap:14px 22px;
+}
+.key{
+  width:64px;height:64px;border-radius:99px;
+  background:rgba(14,16,21,.5);
+  border:1px solid rgba(255,255,255,.12);
+  box-shadow:0 4px 16px rgba(0,0,0,.42),inset 0 0 10px rgba(255,255,255,.04);
+  color:#f3f2ee;font-size:22px;font-weight:400;
+  display:flex;align-items:center;justify-content:center;user-select:none;
+  transition:transform .12s ease,border-color .16s ease;
+}
+.key:active{transform:scale(.9);border-color:rgba(243,235,218,.5)}
+.key.act{font-size:13px;font-weight:600;letter-spacing:.5px;color:#f3ebda}
+@keyframes shake{
+  0%,100%{transform:translateX(0)}
+  22%{transform:translateX(-9px)}
+  48%{transform:translateX(9px)}
+  74%{transform:translateX(-5px)}
+}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="title" id="titleTxt">Enter the PIN</div>
+  <div class="pin-box" id="pinBox">
+    <span class="dot"></span><span class="dot"></span>
+    <span class="dot"></span><span class="dot"></span>
+  </div>
+</div>
+
+<div class="pad-sheet" id="padSheet">
+  <div class="pad" id="pad">
+    <button type="button" class="key" data-n="1">1</button>
+    <button type="button" class="key" data-n="2">2</button>
+    <button type="button" class="key" data-n="3">3</button>
+    <button type="button" class="key" data-n="4">4</button>
+    <button type="button" class="key" data-n="5">5</button>
+    <button type="button" class="key" data-n="6">6</button>
+    <button type="button" class="key" data-n="7">7</button>
+    <button type="button" class="key" data-n="8">8</button>
+    <button type="button" class="key" data-n="9">9</button>
+    <button type="button" class="key act" id="delBtn">&times;</button>
+    <button type="button" class="key" data-n="0">0</button>
+    <button type="button" class="key act" id="okBtn">OK</button>
+  </div>
+</div>
+
+<script>
+const bridge = window.SmartBridge;
+const stage = document.getElementById("stage");
+const titleTxt = document.getElementById("titleTxt");
+const pinBox = document.getElementById("pinBox");
+const padSheet = document.getElementById("padSheet");
+const dots = document.querySelectorAll(".dot");
+let isSetup = false;
+let code = "";
+let busy = false;
+
+function refreshPinState() {
+  isSetup = bridge && typeof bridge.hasPin === "function" ? !bridge.hasPin() : false;
+  titleTxt.textContent = isSetup ? "Set 4-Digit PIN" : "Enter the PIN";
+}
+
+function sync() {
+  dots.forEach((d, i) => d.classList.toggle("fill", i < code.length));
+}
+
+function submitPin() {
+  if (code.length < 4 || busy) return;
+  busy = true;
+  const ok = bridge
+    ? (isSetup ? bridge.setPin(code) : bridge.verifyPin(code))
+    : true;
+  if (ok) {
+    pinBox.classList.add("ok");
+    setTimeout(() => {
+      padSheet.classList.remove("open");
+      stage.classList.add("gone");
+      if (bridge && typeof bridge.onUnlocked === "function") bridge.onUnlocked();
+    }, 180);
+    return;
+  }
+  pinBox.classList.add("err");
+  titleTxt.textContent = "Wrong PIN";
+  setTimeout(() => {
+    pinBox.classList.remove("err");
+    titleTxt.textContent = isSetup ? "Set 4-Digit PIN" : "Enter the PIN";
+    code = "";
+    sync();
+    busy = false;
+  }, 380);
+}
+
+window.onFirebasePinSynced = refreshPinState;
+
+pinBox.onclick = () => {
+  pinBox.classList.add("active");
+  padSheet.classList.add("open");
+};
+
+document.getElementById("pad").onclick = (e) => {
+  const k = e.target.closest(".key");
+  if (!k || busy) return;
+  if (k.id === "delBtn") { code = code.slice(0, -1); sync(); return; }
+  if (k.id === "okBtn") { submitPin(); return; }
+  if (code.length < 4) {
+    code += k.dataset.n;
+    sync();
+    if (code.length === 4) setTimeout(submitPin, 110);
+  }
+};
+
+refreshPinState();
+</script>
+</body>
+</html>

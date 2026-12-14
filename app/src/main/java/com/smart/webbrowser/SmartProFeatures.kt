@@ -7,6 +7,8 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -17,7 +19,6 @@ import android.webkit.WebView
 import android.widget.*
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 
@@ -34,9 +35,10 @@ object SmartProFeatures {
         Triple("Bing", "B", Uri.Builder().scheme("https").authority("bing.com").appendPath("search").build().toString() + "?q=")
     )
     val themes = listOf(
-        Triple("Obsidian Dark", "#0D0F14", "#38BDF8"),
-        Triple("AMOLED Pure Black", "#000000", "#10B981"),
-        Triple("Midnight Slate", "#0F172A", "#60A5FA")
+        Triple("Obsidian Pearl", "#0B0E15", "#F3EBDA"),
+        Triple("Cyber Neon", "#060A12", "#38F9D7"),
+        Triple("Classic Gold", "#14110E", "#E6C786"),
+        Triple("Modern Aurora", "#0D101D", "#A5B4FC")
     )
     private val adDomains = setOf(
         "doubleclick.net", "googlesyndication.com", "googleadservices.com",
@@ -54,7 +56,7 @@ object SmartProFeatures {
             .apply()
     }
 
-    fun makeMinimalCard(bgHex: String, radiusDp: Float = 16f, strokeHex: String? = null): GradientDrawable =
+    fun makeMinimalCard(bgHex: String, radiusDp: Float = 22f, strokeHex: String? = "#22FFFFFF"): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = radiusDp * 2.5f
@@ -64,117 +66,173 @@ object SmartProFeatures {
 
     fun requireSpecialCodeOnLaunch(activity: MainActivity, isBn: Boolean, onUnlocked: () -> Unit) {
         val saved = getSpecialCode(activity)
+        val isSetup = saved.isEmpty()
         showDarkNumpadDialog(
             activity = activity,
-            title = if (saved.isEmpty()) "Set Special Code" else "Unlock App",
-            subtitle = if (saved.isEmpty()) "Tap below to set 4+ digits" else "Tap below to enter Special Code"
-        ) { code, dlg, errView ->
-            if (saved.isEmpty()) {
-                if (code.length < 4) errView.text = "Enter at least 4 digits"
+            title = if (isSetup) "Set 4-Digit PIN" else "Enter the PIN",
+            isSetup = isSetup
+        ) { code, dlg, onError ->
+            if (isSetup) {
+                if (code.length < 4) onError("Min 4 digits")
                 else { saveSpecialCode(activity, code); dlg.dismiss(); onUnlocked() }
             } else {
                 if (code == saved) { dlg.dismiss(); onUnlocked() }
-                else errView.text = "Incorrect Special Code"
+                else onError("Wrong PIN")
             }
         }
     }
     fun showDarkNumpadDialog(
         activity: MainActivity,
         title: String,
-        subtitle: String,
-        onSubmit: (String, Dialog, TextView) -> Unit
+        isSetup: Boolean = false,
+        onSubmit: (String, Dialog, (String) -> Unit) -> Unit
     ) {
         val dlg = Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dlg.setCancelable(false)
-        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.parseColor("#090D16")))
+        val bgGrad = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor("#161E2E"), Color.parseColor("#090C13"))
+        )
+        dlg.window?.setBackgroundDrawable(bgGrad)
         val d = activity.resources.displayMetrics.density
+        val h = Handler(Looper.getMainLooper())
+        val root = FrameLayout(activity).apply { background = bgGrad }
 
-        val root = FrameLayout(activity).apply {
-            setBackgroundColor(Color.parseColor("#090D16"))
-        }
         val topBox = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
+                (300 * d).toInt(),
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            ).apply { topMargin = (130 * d).toInt() }
+                Gravity.CENTER
+            ).apply { bottomMargin = (92 * d).toInt() }
         }
-        topBox.addView(TextView(activity).apply {
-            text = title; setTextColor(Color.WHITE); textSize = 22f
-        })
-        topBox.addView(TextView(activity).apply {
-            text = subtitle; setTextColor(Color.parseColor("#94A3B8")); textSize = 13f
-            setPadding(0, 8, 0, 24)
-        })
-        val dots = TextView(activity).apply {
-            text = "○   ○   ○   ○"; setTextColor(Color.parseColor("#38BDF8")); textSize = 22f
+        val titleTv = TextView(activity).apply {
+            text = title
+            setTextColor(Color.parseColor("#F3EBDA"))
+            textSize = 20f
+            setPadding(0, 0, 0, (16 * d).toInt())
+        }
+        val pinBox = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = makeMinimalCard("#131A29", 14f, "#334155")
-            setPadding((36 * d).toInt(), (14 * d).toInt(), (36 * d).toInt(), (14 * d).toInt())
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (58 * d).toInt())
+            background = makeMinimalCard("#00000000", 18f, "#29FFFFFF")
         }
-        val err = TextView(activity).apply {
-            text = ""; setTextColor(Color.parseColor("#F87171")); textSize = 12.5f
-            setPadding(0, 10, 0, 0)
+        val dotViews = List(4) {
+            View(activity).apply {
+                layoutParams = LinearLayout.LayoutParams((13 * d).toInt(), (13 * d).toInt()).apply {
+                    setMargins((11 * d).toInt(), 0, (11 * d).toInt(), 0)
+                }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setStroke((1.5f * d).toInt(), Color.parseColor("#94F3EBDA"))
+                }
+            }
         }
-        topBox.addView(dots); topBox.addView(err)
+        dotViews.forEach { pinBox.addView(it) }
+        topBox.addView(titleTv)
+        topBox.addView(pinBox)
 
-        val kbSheet = LinearLayout(activity).apply {
+        val padSheet = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#111622"))
-            setPadding((8 * d).toInt(), (10 * d).toInt(), (8 * d).toInt(), (18 * d).toInt())
-            visibility = View.GONE
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding((24 * d).toInt(), (14 * d).toInt(), (24 * d).toInt(), (26 * d).toInt())
+            translationY = 420 * d
+            alpha = 0f
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM
             )
         }
-        dots.setOnClickListener { kbSheet.visibility = View.VISIBLE }
-        root.setOnClickListener { kbSheet.visibility = View.GONE }
-
-        val buf = StringBuilder()
-        fun refreshDots() {
-            val total = maxOf(4, buf.length)
-            dots.text = (0 until total).joinToString("   ") { if (it < buf.length) "●" else "○" }
+        pinBox.setOnClickListener {
+            pinBox.background = makeMinimalCard("#00000000", 18f, "#6BF3EBDA")
+            padSheet.animate().translationY(0f).alpha(1f).setDuration(260).start()
         }
-        val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("DEL", "0", "OK"))
+        val buf = StringBuilder()
+        fun syncDots() {
+            dotViews.forEachIndexed { i, v ->
+                val fill = i < buf.length
+                v.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    if (fill) setColor(Color.parseColor("#F3EBDA"))
+                    else setStroke((1.5f * d).toInt(), Color.parseColor("#94F3EBDA"))
+                }
+                v.animate().scaleX(if (fill) 1.2f else 1f).scaleY(if (fill) 1.2f else 1f).setDuration(140).start()
+            }
+        }
+        fun triggerCheck() {
+            if (buf.isEmpty()) return
+            onSubmit(buf.toString(), dlg) { msg ->
+                titleTv.text = msg
+                pinBox.background = makeMinimalCard("#00000000", 18f, "#BFF87171")
+                pinBox.animate().translationX(-16f).setDuration(55).withEndAction {
+                    pinBox.animate().translationX(16f).setDuration(55).withEndAction {
+                        pinBox.animate().translationX(0f).setDuration(55).start()
+                    }.start()
+                }.start()
+                h.postDelayed({
+                    titleTv.text = title
+                    pinBox.background = makeMinimalCard("#00000000", 18f, "#6BF3EBDA")
+                    buf.clear()
+                    syncDots()
+                }, 380)
+            }
+        }
+        val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("×", "0", "OK"))
         rows.forEach { r ->
             val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
             r.forEach { key ->
-                val bg = if (key == "OK") "#2563EB" else if (key == "DEL") "#2B1D24" else "#1B2230"
-                row.addView(TextView(activity).apply {
-                    text = key; setTextColor(Color.WHITE); textSize = 16f; gravity = Gravity.CENTER
-                    background = makeMinimalCard(bg, 10f)
-                    layoutParams = LinearLayout.LayoutParams(0, (52 * d).toInt(), 1f).apply { setMargins(6, 6, 6, 6) }
-                    setOnClickListener {
-                        err.text = ""
-                        when (key) {
-                            "DEL" -> if (buf.isNotEmpty()) buf.deleteCharAt(buf.length - 1)
-                            "OK" -> onSubmit(buf.toString(), dlg, err)
-                            else -> if (buf.length < 10) buf.append(key)
-                        }
-                        refreshDots()
+                val isAct = key == "×" || key == "OK"
+                val btn = TextView(activity).apply {
+                    text = key
+                    setTextColor(Color.parseColor(if (isAct) "#F3EBDA" else "#F3F2EE"))
+                    textSize = if (isAct) 14f else 21f
+                    gravity = Gravity.CENTER
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.parseColor("#12FFFFFF"))
+                        setStroke((1 * d).toInt(), Color.parseColor("#1FFFFFFF"))
                     }
-                })
+                    layoutParams = LinearLayout.LayoutParams((64 * d).toInt(), (64 * d).toInt()).apply {
+                        setMargins((11 * d).toInt(), (7 * d).toInt(), (11 * d).toInt(), (7 * d).toInt())
+                    }
+                    setOnClickListener {
+                        when (key) {
+                            "×" -> if (buf.isNotEmpty()) { buf.deleteCharAt(buf.length - 1); syncDots() }
+                            "OK" -> triggerCheck()
+                            else -> if (buf.length < 4) {
+                                buf.append(key)
+                                syncDots()
+                                if (!isSetup && buf.length == 4) {
+                                    pinBox.background = makeMinimalCard("#00000000", 18f, "#B35EEAD4")
+                                    h.postDelayed({ triggerCheck() }, 120)
+                                }
+                            }
+                        }
+                    }
+                }
+                row.addView(btn)
             }
-            kbSheet.addView(row)
+            padSheet.addView(row)
         }
-        root.addView(topBox); root.addView(kbSheet)
-        dlg.setContentView(root); dlg.show()
+        root.addView(topBox)
+        root.addView(padSheet)
+        dlg.setContentView(root)
+        dlg.show()
     }
     fun showChangeSpecialCodeDialog(activity: MainActivity, isBn: Boolean) {
         val saved = getSpecialCode(activity)
-        showDarkNumpadDialog(activity, "Current Special Code", "Tap box below to verify") { cur, d1, e1 ->
-            if (saved.isNotEmpty() && cur != saved) { e1.text = "Incorrect code"; return@showDarkNumpadDialog }
+        showDarkNumpadDialog(activity, "Enter the PIN", saved.isEmpty()) { cur, d1, err ->
+            if (saved.isNotEmpty() && cur != saved) { err("Wrong PIN"); return@showDarkNumpadDialog }
             d1.dismiss()
-            showDarkNumpadDialog(activity, "New Special Code", "Tap box below (min 4 digits)") { nw, d2, e2 ->
-                if (nw.length < 4) { e2.text = "Minimum 4 digits"; return@showDarkNumpadDialog }
+            showDarkNumpadDialog(activity, "New 4-Digit PIN", true) { nw, d2, err2 ->
+                if (nw.length < 4) { err2("Min 4 digits"); return@showDarkNumpadDialog }
                 saveSpecialCode(activity, nw)
                 d2.dismiss()
-                Toast.makeText(activity, "Special Code updated", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, "PIN updated", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -190,7 +248,8 @@ object SmartProFeatures {
 
     fun injectSmartWebScripts(webView: WebView?, isWebApp: Boolean, isDesktop: Boolean, lastCopied: String) {
         val wv = webView ?: return
-        val vp = if (isDesktop) "var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m);}m.content='width=1280';" else ""
+        val vpContent = if (isDesktop) "width=1280" else "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+        val vp = "var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m);}m.content='$vpContent';"
         val bgAudio = "try{Object.defineProperty(document,'hidden',{get:function(){return false;},configurable:true});Object.defineProperty(document,'visibilityState',{get:function(){return 'visible';},configurable:true});document.addEventListener('visibilitychange',function(e){e.stopImmediatePropagation();},true);}catch(e){}"
         val adHide = if (isAdBlockEnabled) "document.querySelectorAll('ins.adsbygoogle,.ad-banner,.adsbox').forEach(function(e){e.remove();});" else ""
         wv.evaluateJavascript("(function(){try{$vp $bgAudio $adHide}catch(e){}})();", null)
@@ -201,7 +260,6 @@ object SmartProFeatures {
             wv.settings.forceDark = if (isNightMode) WebSettings.FORCE_DARK_ON else WebSettings.FORCE_DARK_OFF
         }
     }
-
     fun pasteAtCursorOrFocused(webView: WebView?, text: String, relX: Float, relY: Float, autoEnter: Boolean) {
         if (webView == null || text.isEmpty()) return
         val d = webView.resources.displayMetrics.density
@@ -215,55 +273,166 @@ object SmartProFeatures {
 
     fun saveSiteSetting(context: Context, url: String, key: String, value: String) {
         val host = Uri.parse(url).host ?: return
-        context.getSharedPreferences("smartweb_site_profiles", Context.MODE_PRIVATE).edit().putString("${host}_$key", value).apply()
+        context.getSharedPreferences("smartweb_site_profiles", Context.MODE_PRIVATE)
+            .edit().putString("${host}_$key", value).apply()
     }
 
     fun getSiteSetting(context: Context, url: String, key: String, defaultVal: String): String {
         val host = Uri.parse(url).host ?: return defaultVal
-        return context.getSharedPreferences("smartweb_site_profiles", Context.MODE_PRIVATE).getString("${host}_$key", defaultVal) ?: defaultVal
+        return context.getSharedPreferences("smartweb_site_profiles", Context.MODE_PRIVATE)
+            .getString("${host}_$key", defaultVal) ?: defaultVal
+    }
+    fun showAccordionPanel(
+        activity: MainActivity,
+        title: String,
+        groups: List<Triple<String, List<String>, Int>>,
+        onPick: (groupIdx: Int, itemIdx: Int) -> Unit
+    ) {
+        val dlg = Dialog(activity)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        val d = activity.resources.displayMetrics.density
+        val card = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = SmartOverlayManager.glassCard("#F20E1015", 22f, "#24FFFFFF")
+            setPadding((14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt())
+        }
+        card.addView(TextView(activity).apply {
+            text = title
+            setTextColor(Color.parseColor("#F3EBDA"))
+            textSize = 15.5f
+            setPadding((6 * d).toInt(), 0, 0, (10 * d).toInt())
+        })
+        val subLists = mutableListOf<LinearLayout>()
+        val chevrons = mutableListOf<TextView>()
+        groups.forEachIndexed { gIdx, (gTitle, items, selIdx) ->
+            val hdr = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding((12 * d).toInt(), (11 * d).toInt(), (10 * d).toInt(), (11 * d).toInt())
+                background = makeMinimalCard("#0AFFFFFF", 14f, "#14FFFFFF")
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = (5 * d).toInt() }
+            }
+            val chev = TextView(activity).apply {
+                text = "›"
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor("#B0F3F2EE"))
+                textSize = 15f
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#14FFFFFF"))
+                }
+                layoutParams = LinearLayout.LayoutParams((24 * d).toInt(), (24 * d).toInt())
+            }
+            hdr.addView(TextView(activity).apply {
+                text = gTitle
+                setTextColor(Color.parseColor("#F3F2EE"))
+                textSize = 14f
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            hdr.addView(chev)
+            val sub = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                visibility = View.GONE
+                setPadding((16 * d).toInt(), (2 * d).toInt(), 0, (6 * d).toInt())
+            }
+            items.forEachIndexed { iIdx, label ->
+                val isSel = iIdx == selIdx
+                sub.addView(TextView(activity).apply {
+                    text = label
+                    setTextColor(Color.parseColor(if (isSel) "#141519" else "#D6F3F2EE"))
+                    textSize = 13f
+                    background = if (isSel) SmartOverlayManager.champagnePill(12f)
+                    else makeMinimalCard("#00000000", 12f, null)
+                    setPadding((12 * d).toInt(), (9 * d).toInt(), (12 * d).toInt(), (9 * d).toInt())
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = (3 * d).toInt() }
+                    setOnClickListener { dlg.dismiss(); onPick(gIdx, iIdx) }
+                })
+            }
+            hdr.setOnClickListener {
+                val willOpen = sub.visibility != View.VISIBLE
+                subLists.forEach { it.visibility = View.GONE }
+                chevrons.forEach {
+                    it.animate().rotation(0f).setDuration(220).start()
+                    it.setTextColor(Color.parseColor("#B0F3F2EE"))
+                    it.background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.parseColor("#14FFFFFF"))
+                    }
+                }
+                if (willOpen) {
+                    sub.visibility = View.VISIBLE
+                    chev.animate().rotation(90f).setDuration(220).start()
+                    chev.setTextColor(Color.parseColor("#141519"))
+                    chev.background = SmartOverlayManager.champagnePill(99f)
+                }
+            }
+            subLists.add(sub); chevrons.add(chev)
+            card.addView(hdr); card.addView(sub)
+        }
+        dlg.setContentView(ScrollView(activity).apply { addView(card) })
+        dlg.window?.setLayout((activity.resources.displayMetrics.widthPixels * 0.90f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        dlg.show()
     }
 
     fun showDarkOptionSheet(activity: MainActivity, title: String, items: List<String>, selectedIdx: Int, onSelect: (Int) -> Unit) {
-        val openedAt = System.currentTimeMillis()
-        val dialog = BottomSheetDialog(activity)
-        val root = LinearLayout(activity).apply {
+        val dlg = Dialog(activity)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        val d = activity.resources.displayMetrics.density
+        val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#111622"))
-            setPadding(28, 26, 28, 30)
+            background = SmartOverlayManager.glassCard("#F20E1015", 22f, "#24FFFFFF")
+            setPadding((14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt())
         }
-        root.addView(TextView(activity).apply { text = title; setTextColor(Color.WHITE); textSize = 16.5f; setPadding(4, 0, 0, 18) })
+        card.addView(TextView(activity).apply {
+            text = title
+            setTextColor(Color.parseColor("#F3EBDA"))
+            textSize = 15.5f
+            setPadding((6 * d).toInt(), 0, 0, (10 * d).toInt())
+        })
         items.forEachIndexed { idx, label ->
             val isSel = idx == selectedIdx
-            root.addView(TextView(activity).apply {
-                text = if (isSel) "✓  $label" else label
-                setTextColor(if (isSel) Color.parseColor("#38BDF8") else Color.parseColor("#F1F5F9"))
-                textSize = 14f
-                background = makeMinimalCard(if (isSel) "#1E293B" else "#19202E", 13f)
-                setPadding(26, 22, 26, 22)
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 10 }
-                setOnClickListener {
-                    if (System.currentTimeMillis() - openedAt < 350) return@setOnClickListener
-                    dialog.dismiss()
-                    onSelect(idx)
-                }
+            card.addView(TextView(activity).apply {
+                text = label
+                setTextColor(Color.parseColor(if (isSel) "#141519" else "#F3F2EE"))
+                textSize = 13.5f
+                background = if (isSel) SmartOverlayManager.champagnePill(99f)
+                else makeMinimalCard("#0AFFFFFF", 99f, "#18FFFFFF")
+                setPadding((16 * d).toInt(), (11 * d).toInt(), (16 * d).toInt(), (11 * d).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = (6 * d).toInt() }
+                setOnClickListener { dlg.dismiss(); onSelect(idx) }
             })
         }
-        dialog.setContentView(ScrollView(activity).apply { addView(root) })
-        dialog.show()
+        dlg.setContentView(ScrollView(activity).apply { addView(card) })
+        dlg.window?.setLayout((activity.resources.displayMetrics.widthPixels * 0.90f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        dlg.show()
     }
 
     fun showGlobalHomeSettings(activity: MainActivity, isBn: Boolean, onPickWallpaper: () -> Unit, onChanged: () -> Unit) {
-        val opts = listOf("Change Special Code", "Cloud Backup", "Wallpaper", "Theme Color", "Language")
-        showDarkOptionSheet(activity, "App Settings", opts, -1) { w ->
-            when (w) {
-                0 -> showChangeSpecialCodeDialog(activity, isBn)
-                1 -> SmartCloudBackup.showCloudBackupSheet(activity, isBn) { onChanged() }
-                2 -> onPickWallpaper()
-                3 -> showDarkOptionSheet(activity, "Select Theme", themes.map { it.first }, currentThemeIndex) { t ->
-                    currentThemeIndex = t; onChanged()
-                }
-                4 -> showDarkOptionSheet(activity, "Select Language", listOf("English", "Bangla"), if (isBn) 1 else 0) { l ->
-                    if ((l == 1) != isBn) activity.toggleGlobalLanguageFromSettings()
+        val groups = listOf(
+            Triple("Security & Cloud", listOf("Change 4-Digit PIN", "Cloud Backup"), -1),
+            Triple("Display & Theme", themes.map { it.first }, currentThemeIndex),
+            Triple("Wallpaper & Language", listOf("Pick Gallery Photo", "English", "Bangla"), if (isBn) 2 else 1)
+        )
+        showAccordionPanel(activity, "App Settings", groups) { g, i ->
+            when (g) {
+                0 -> if (i == 0) showChangeSpecialCodeDialog(activity, isBn)
+                else SmartCloudBackup.showCloudBackupSheet(activity, isBn) { onChanged() }
+                1 -> { currentThemeIndex = i; onChanged() }
+                2 -> when (i) {
+                    0 -> onPickWallpaper()
+                    1 -> if (isBn) activity.toggleGlobalLanguageFromSettings()
+                    2 -> if (!isBn) activity.toggleGlobalLanguageFromSettings()
                 }
             }
         }

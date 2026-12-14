@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SmartWeb Recents</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{
+  width:100%;height:100%;overflow:hidden;
+  background:rgba(10,13,20,.92);color:#f3f2ee;
+  font-family:system-ui,-apple-system,sans-serif;
+}
+.rec-ov{
+  width:100%;height:100%;
+  display:flex;flex-direction:column;justify-content:space-between;
+  padding:38px 0 22px;
+}
+.ram{
+  text-align:right;padding:0 18px;
+  font-size:12px;color:rgba(243,242,238,.72);
+}
+.track{
+  display:flex;align-items:center;gap:16px;
+  padding:10px 21vw;overflow-x:auto;
+  scroll-snap-type:x mandatory;
+  -webkit-overflow-scrolling:touch;scrollbar-width:none;
+}
+.track::-webkit-scrollbar{display:none}
+.rc-slot{
+  flex:0 0 58vw;max-width:250px;
+  scroll-snap-align:center;scroll-snap-stop:always;
+  transition:flex-basis .2s ease,max-width .2s ease,margin .2s ease,opacity .16s ease;
+}
+.rc-slot.collapse{
+  flex-basis:0;max-width:0;margin-right:-16px;opacity:0;overflow:hidden;
+}
+.rc-item{
+  width:100%;display:flex;flex-direction:column;gap:9px;
+  touch-action:pan-x;will-change:transform,opacity;
+  transition:transform .2s cubic-bezier(.22,1,.36,1),opacity .18s linear;
+}
+.rc-item.dragging{transition:none}
+.rc-head{display:flex;align-items:center;gap:8px;padding:0 2px}
+.rc-ico{
+  width:26px;height:26px;flex:0 0 26px;border-radius:8px;
+  background:rgba(255,255,255,.1);color:#f3ebda;
+  display:flex;align-items:center;justify-content:center;
+  font-size:12px;font-weight:700;overflow:hidden;
+}
+.rc-ico img{width:100%;height:100%;object-fit:cover}
+.rc-name{
+  font-size:13px;font-weight:500;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.rc-card{
+  position:relative;width:100%;aspect-ratio:9 / 19;max-height:63vh;
+  border-radius:26px;border:1px solid rgba(255,255,255,.2);
+  background:#11141c;overflow:hidden;
+  display:flex;flex-direction:column;
+  box-shadow:0 22px 44px rgba(0,0,0,.58);
+}
+.rc-item.locked .rc-card{border-color:rgba(243,235,218,.62)}
+.rc-thumb{width:100%;height:100%;object-fit:cover;display:block}
+.pin-btn{
+  position:absolute;top:10px;right:10px;width:30px;height:30px;
+  border-radius:99px;border:1px solid rgba(255,255,255,.34);
+  background:rgba(12,15,22,.68);color:#f3f2ee;
+  display:flex;align-items:center;justify-content:center;z-index:3;
+}
+.rc-item.locked .pin-btn{
+  background:linear-gradient(135deg,#f3ebda,#d8cbb2);
+  border-color:#f3ebda;color:#141519;
+}
+.pin-btn svg{width:14px;height:14px}
+.empty{
+  width:100%;text-align:center;
+  color:rgba(243,242,238,.55);font-size:14px;
+}
+.clear-btn{
+  width:50px;height:50px;margin:0 auto;border-radius:99px;
+  border:1px solid rgba(255,255,255,.22);
+  background:rgba(255,255,255,.12);color:#f3f2ee;
+  font-size:24px;line-height:1;
+  display:flex;align-items:center;justify-content:center;
+}
+</style>
+</head>
+
+<body>
+<div class="rec-ov">
+  <div class="ram" id="ramTxt"></div>
+  <div class="track" id="track"></div>
+  <button class="clear-btn" id="clrBtn" type="button" aria-label="Clear unlocked">&times;</button>
+</div>
+
+<script>
+const bridge = window.SmartBridge;
+const track = document.getElementById("track");
+const ramTxt = document.getElementById("ramTxt");
+let cards = [];
+
+function lockIcon(on) {
+  const top = on
+    ? '<path d="M8 11V7a4 4 0 0 1 8 0v4"/>'
+    : '<path d="M8 11V7a4 4 0 0 1 7.6-1.7"/>';
+  return (
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+    'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<rect x="5" y="11" width="14" height="10" rx="2.5"/>' +
+    top + "</svg>"
+  );
+}
+
+function syncRam() {
+  if (bridge && typeof bridge.getRamInfo === "function") {
+    ramTxt.textContent = bridge.getRamInfo();
+  }
+}
+
+function loadCards() {
+  try {
+    cards = JSON.parse((bridge && bridge.getRecentTabs && bridge.getRecentTabs()) || "[]");
+  } catch {
+    cards = [];
+  }
+  syncRam();
+  renderCards();
+}
+
+function removeSlot(slot, id) {
+  cards = cards.filter((x) => x.id !== id);
+  if (bridge && bridge.closeRecentTab) bridge.closeRecentTab(id);
+  syncRam();
+  slot.classList.add("collapse");
+  setTimeout(() => {
+    slot.remove();
+    if (!cards.length) track.innerHTML = '<div class="empty">No recent tabs</div>';
+  }, 200);
+}
+
+function renderCards() {
+  track.innerHTML = "";
+  if (!cards.length) {
+    track.innerHTML = '<div class="empty">No recent tabs</div>';
+    return;
+  }
+  cards.forEach((c) => {
+    const slot = document.createElement("div");
+    slot.className = "rc-slot";
+
+    const wrap = document.createElement("div");
+    wrap.className = "rc-item" + (c.locked ? " locked" : "");
+
+    const head = document.createElement("div");
+    head.className = "rc-head";
+    const ico = document.createElement("span");
+    ico.className = "rc-ico";
+    ico.textContent = (c.name || "?").slice(0, 1).toUpperCase();
+    let host = "";
+    try { host = new URL(c.url || "").hostname; } catch {}
+    if (host) {
+      const im = document.createElement("img");
+      im.src = "https://google.com" + encodeURIComponent(host);
+      im.onload = () => { ico.textContent = ""; ico.appendChild(im); };
+    }
+    const nm = document.createElement("span");
+    nm.className = "rc-name";
+    nm.textContent = c.name || "";
+    head.append(ico, nm);
+
+    const card = document.createElement("div");
+    card.className = "rc-card";
+    const pinBtn = document.createElement("button");
+    pinBtn.type = "button";
+    pinBtn.className = "pin-btn";
+    pinBtn.innerHTML = lockIcon(!!c.locked);
+    pinBtn.onclick = (e) => {
+      e.stopPropagation();
+      c.locked = !c.locked;
+      wrap.classList.toggle("locked", c.locked);
+      pinBtn.innerHTML = lockIcon(c.locked);
+      if (bridge && bridge.togglePinRecentTab) bridge.togglePinRecentTab(c.id, c.locked);
+    };
+    card.appendChild(pinBtn);
+    if (c.thumb) {
+      const th = document.createElement("img");
+      th.className = "rc-thumb";
+      th.src = c.thumb;
+      card.appendChild(th);
+    }
+
+    let sx = 0, sy = 0, dy = 0, st = 0, vertical = false;
+    wrap.addEventListener("touchstart", (e) => {
+      if (e.target.closest(".pin-btn")) return;
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+      st = performance.now();
+      dy = 0;
+      vertical = false;
+      wrap.classList.add("dragging");
+    }, { passive: true });
+    wrap.addEventListener("touchmove", (e) => {
+      const dx = e.touches[0].clientX - sx;
+      const my = e.touches[0].clientY - sy;
+      if (!vertical && Math.abs(my) > Math.abs(dx) && Math.abs(my) > 5) vertical = true;
+      if (!vertical || my >= 0) return;
+      dy = c.locked ? my * 0.2 : my;
+      wrap.style.transform = "translate3d(0," + dy + "px,0)";
+      wrap.style.opacity = c.locked ? 1 : Math.max(0.15, 1 + dy / 230);
+    }, { passive: true });
+    wrap.addEventListener("touchend", () => {
+      wrap.classList.remove("dragging");
+      const speed = Math.abs(dy) / Math.max(16, performance.now() - st);
+      if (vertical && !c.locked && (dy < -55 || speed > 0.35)) {
+        wrap.style.transform = "translate3d(0,-125%,0) scale(.86)";
+        wrap.style.opacity = "0";
+        setTimeout(() => removeSlot(slot, c.id), 140);
+      } else {
+        wrap.style.transform = "";
+        wrap.style.opacity = "";
+      }
+    });
+    card.onclick = (e) => {
+      if (e.target.closest(".pin-btn")) return;
+      if (Math.abs(dy) < 8 && bridge && bridge.openRecentTab) bridge.openRecentTab(c.id);
+    };
+    wrap.append(head, card);
+    slot.appendChild(wrap);
+    track.appendChild(slot);
+  });
+}
+
+document.getElementById("clrBtn").onclick = () => {
+  if (bridge && bridge.clearUnlockedRecentTabs) bridge.clearUnlockedRecentTabs();
+  cards = cards.filter((c) => c.locked);
+  syncRam();
+  renderCards();
+  if (!cards.length && bridge && bridge.closeRecentsView) {
+    setTimeout(() => bridge.closeRecentsView(), 180);
+  }
+};
+
+window.refreshRecents = loadCards;
+loadCards();
+</script>
+</body>
+</html>

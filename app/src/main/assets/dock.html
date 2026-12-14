@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SmartWeb Dock</title>
+<style>
+:root{--bw:92%;--bh:7px}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{
+  width:100%;height:100%;overflow:hidden;
+  background:#090c13;color:#f3f2ee;
+  font-family:system-ui,-apple-system,sans-serif;
+}
+.panel{
+  display:none;position:fixed;left:50%;bottom:88px;
+  width:90%;max-width:380px;max-height:64vh;overflow-y:auto;
+  padding:14px;border-radius:22px;
+  background:rgba(14,16,21,.95);
+  border:1px solid rgba(255,255,255,.16);
+  transform:translateX(-50%);z-index:20;
+}
+.panel.open{display:block}
+.head{
+  display:flex;justify-content:space-between;align-items:center;
+  margin-bottom:10px;color:#f3ebda;font-size:15px;
+}
+.done-btn{
+  padding:6px 12px;border-radius:99px;
+  border:1px solid rgba(255,255,255,.22);
+  background:rgba(255,255,255,.08);color:#f3f2ee;font-size:12px;
+}
+.list{list-style:none}
+.row,.leaf{
+  width:100%;display:flex;justify-content:space-between;align-items:center;
+  padding:11px 12px;margin-bottom:4px;border-radius:12px;
+  border:1px solid transparent;background:transparent;
+  color:#f3f2ee;font-size:13.5px;text-align:left;
+}
+.item.open>.row{
+  background:rgba(255,255,255,.08);
+  border-color:rgba(243,235,218,.32);color:#f3ebda;
+}
+.sub{
+  display:none;margin:2px 0 6px 12px;padding-left:10px;
+  border-left:1px solid rgba(236,226,205,.24);
+}
+.item.open>.sub{display:block}
+.range-row{
+  display:flex;flex-direction:column;gap:5px;
+  padding:8px 6px;font-size:12px;color:#dcdad3;
+}
+.range-top{display:flex;justify-content:space-between}
+.range-row input{width:100%;accent-color:#f3ebda}
+.leaf{font-size:13px;color:#dcdad3}
+.leaf.sel{
+  background:linear-gradient(135deg,#f3ebda,#d8cbb2);
+  color:#141519;font-weight:600;
+}
+</style>
+</head>
+<style>
+.dock-wrap{
+  position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 6px);width:var(--bw);
+  max-width:440px;min-width:245px;
+  transform:translateX(-50%) translateY(0);
+  transition:transform .26s ease,opacity .2s ease;z-index:15;
+}
+
+
+.dock-wrap.hide{transform:translateX(-50%) translateY(34px);opacity:0;pointer-events:none}
+.dock{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:var(--bh) 10px;border-radius:99px;
+  background:rgba(16,18,24,.56);
+  border:1px solid rgba(255,255,255,.42);
+  box-shadow:0 0 0 1px rgba(0,0,0,.3);
+}
+.dock.icons{background:transparent;border-color:transparent;box-shadow:none}
+.dock.box{border-radius:14px}
+.dock.rim{
+  background:rgba(16,18,24,.56);border:1px solid rgba(243,235,218,.58);
+  box-shadow:inset 0 0 0 3px rgba(16,18,24,.7),0 0 0 1px rgba(0,0,0,.35);
+}
+.dock.glow{
+  background:rgba(24,22,20,.64);border-color:rgba(243,235,218,.68);
+  box-shadow:0 6px 22px rgba(243,235,218,.24),0 0 0 1px rgba(0,0,0,.35);
+}
+.dock.split{background:transparent;border-color:transparent;box-shadow:none;gap:6px}
+.dock.frost{
+  background:linear-gradient(135deg,rgba(255,255,255,.22),rgba(24,28,38,.48));
+  border-color:rgba(255,255,255,.58);
+}
+.dock.neon{
+  background:rgba(12,16,24,.72);border-color:rgba(94,234,212,.75);
+  box-shadow:0 0 16px rgba(94,234,212,.3);
+}
+.dock.ribbon{
+  border-radius:22px 8px 22px 8px;
+  background:linear-gradient(90deg,rgba(30,26,24,.72),rgba(18,22,32,.64));
+  border-color:rgba(243,235,218,.5);
+}
+.btn{
+  width:40px;height:40px;flex:0 0 40px;border-radius:99px;
+  border:1px solid rgba(255,255,255,.42);
+  background:rgba(16,18,24,.45);color:#fff;
+  display:flex;align-items:center;justify-content:center;
+  user-select:none;
+}
+.dock.split .btn{border-radius:13px;background:rgba(16,18,24,.64)}
+.btn.flash{background:rgba(255,255,255,.26)}
+.btn svg{width:19px;height:19px}
+.edge-line{
+  position:fixed;top:72%;right:0;width:7px;height:68px;
+  border:1px solid rgba(255,255,255,.52);border-right:none;
+  border-radius:99px 0 0 99px;background:rgba(243,235,218,.88);
+  box-shadow:0 0 0 1px rgba(0,0,0,.35),0 4px 14px rgba(0,0,0,.4);
+  display:none;touch-action:none;z-index:16;
+}
+.edge-line.left{
+  left:0;right:auto;border-right:1px solid rgba(255,255,255,.52);
+  border-left:none;border-radius:0 99px 99px 0;
+}
+.edge-line.show{display:block}
+</style>
+<body>
+<div class="panel" id="panel">
+  <div class="head">
+    <span>Bar Settings</span>
+    <button class="done-btn" id="closeBtn" type="button">Done</button>
+  </div>
+  <ul class="list" id="sList">
+    <li class="item open">
+      <button class="row" type="button"><span>Bar Size</span><span>&rsaquo;</span></button>
+      <div class="sub">
+        <div class="range-row">
+          <div class="range-top">
+            <span>Height</span>
+            <span id="bhVal">7px</span>
+          </div>
+          <input id="bhRange" type="range" min="2" max="22" value="7">
+        </div>
+        <div class="range-row">
+          <div class="range-top">
+            <span>Width</span>
+            <span id="bwVal">92%</span>
+          </div>
+          <input id="bwRange" type="range" min="58" max="98" value="92">
+        </div>
+      </div>
+    </li>
+    <li class="item">
+      <button class="row" type="button"><span>Icon Style</span><span>&rsaquo;</span></button>
+      <ul class="list sub">
+        <li><button class="leaf sel" data-ic="classic" type="button">Classic</button></li>
+        <li><button class="leaf" data-ic="round" type="button">Rounded</button></li>
+        <li><button class="leaf" data-ic="geo" type="button">Minimal Geo</button></li>
+        <li><button class="leaf" data-ic="sharp" type="button">Tech Sharp</button></li>
+        <li><button class="leaf" data-ic="soft" type="button">Soft Loop</button></li>
+        <li><button class="leaf" data-ic="mini" type="button">Compact Line</button></li>
+      </ul>
+    </li>
+    <li class="item">
+      <button class="row" type="button"><span>Bar Style</span><span>&rsaquo;</span></button>
+      <ul class="list sub">
+        <li><button class="leaf sel" data-br="pill" type="button">Glass Pill</button></li>
+        <li><button class="leaf" data-br="icons" type="button">Icons Only</button></li>
+        <li><button class="leaf" data-br="box" type="button">Sleek Box</button></li>
+        <li><button class="leaf" data-br="rim" type="button">Double Rim</button></li>
+        <li><button class="leaf" data-br="glow" type="button">Champagne Glow</button></li>
+        <li><button class="leaf" data-br="split" type="button">Split Capsule</button></li>
+        <li><button class="leaf" data-br="frost" type="button">Frosted Bar</button></li>
+        <li><button class="leaf" data-br="neon" type="button">Neon Edge</button></li>
+        <li><button class="leaf" data-br="ribbon" type="button">Glass Ribbon</button></li>
+      </ul>
+    </li>
+    <li class="item">
+      <button class="row" type="button"><span>Navigation</span><span>&rsaquo;</span></button>
+      <ul class="list sub">
+        <li><button class="leaf" data-sd="left" type="button">Left Edge Line</button></li>
+        <li><button class="leaf sel" data-sd="right" type="button">Right Edge Line</button></li>
+      </ul>
+    </li>
+  </ul>
+</div>
+
+<div class="dock-wrap" id="wrap">
+  <div class="dock" id="dock">
+    <button class="btn nav" id="icMenu" data-act="menu" type="button"></button>
+    <button class="btn nav" id="icHome" data-act="home" type="button"></button>
+    <button class="btn nav" id="icRec" data-act="recents" type="button"></button>
+    <button class="btn nav" id="icNote" data-act="note" type="button"></button>
+    <button class="btn" id="hideBtn" type="button"></button>
+  </div>
+</div>
+
+<button class="edge-line" id="edgeLine" type="button" aria-label="Show bar"></button>
+<script>
+const root = document.documentElement;
+const bridge = window.SmartBridge;
+const wrap = document.getElementById("wrap");
+const dock = document.getElementById("dock");
+const panel = document.getElementById("panel");
+const edge = document.getElementById("edgeLine");
+const sList = document.getElementById("sList");
+const barCls = ["icons", "box", "rim", "glow", "split", "frost", "neon", "ribbon"];
+let side = "right", timer = null, held = false;
+let sx = 0, sy = 0, startTop = 0, moved = false, dragging = false;
+
+const packs = {
+  classic: [
+    "M4 7h16M4 12h16M4 17h16",
+    "m3 10 9-7 9 7M5 10v10h14V10",
+    "M6 6h12v12H6z",
+    "M12 20h9M16.5 3.5a2 2 0 0 1 3 3L7 19l-4 1 1-4Z",
+    "m6 9 6 6 6-6"
+  ],
+  round: [
+    "M5 8h8M5 12h14M11 16h8",
+    "M12 3a7 7 0 0 1 7 7v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-8a7 7 0 0 1 7-7Z",
+    "M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z",
+    "M6 4h12v16l-6-4-6 4Z",
+    "M12 6v12m-5-5 5 5 5-5"
+  ],
+  geo: [
+    "M5 7h4v4H5zM15 7h4v4h-4zM5 15h4v4H5zM15 15h4v4h-4z",
+    "M12 4 4 12l8 8 8-8Z",
+    "M4 7h11v11H4zM9 4h11v11",
+    "M4 5h16M4 11h16M4 17h10",
+    "M6 8h12l-6 9Z"
+  ],
+  sharp: [
+    "M3 6h18l-3 6H6l-3 6h18",
+    "M12 3 3 11h3v9h12v-9h3L12 3Z",
+    "M5 5h6v6H5zM13 13h6v6h-6zM13 5h6M5 19h6",
+    "M4 4h12l4 4v12H4V4Zm4 10h8",
+    "M5 8h14l-7 8-7-8Z"
+  ],
+  soft: [
+    "M6 8a2 2 0 1 0 0 .1M12 8a2 2 0 1 0 0 .1M6 16h12",
+    "M5 11c0-4 3-7 7-7s7 3 7 7v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-6Z",
+    "M7 8a4 4 0 0 1 4-4h2a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4Z",
+    "M7 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 2V8a2 2 0 0 1 2-2Z",
+    "M7 10c2 3 8 3 10 0"
+  ],
+  mini: [
+    "M6 9h12M6 15h8",
+    "M5 12 12 6l7 6M8 10v8h8v-8",
+    "M8 8h8v8H8z",
+    "M7 17 17 7M12 17h5",
+    "M8 10l4 4 4-4"
+  ]
+};
+
+function applyPack(name) {
+  const ids = ["icMenu", "icHome", "icRec", "icNote", "hideBtn"];
+  ids.forEach((id, i) => {
+    document.getElementById(id).innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="' + packs[name][i] + '"/></svg>';
+  });
+}
+applyPack("classic");
+
+function flash(el) {
+  el.classList.add("flash");
+  setTimeout(() => el.classList.remove("flash"), 200);
+}
+function setSide(s) {
+  side = s;
+  edge.classList.toggle("left", s === "left");
+}
+document.getElementById("bhRange").oninput = function () {
+  root.style.setProperty("--bh", this.value + "px");
+  document.getElementById("bhVal").textContent = this.value + "px";
+  if (bridge && bridge.saveDockPref) bridge.saveDockPref("bh", this.value);
+};
+document.getElementById("bwRange").oninput = function () {
+  root.style.setProperty("--bw", this.value + "%");
+  document.getElementById("bwVal").textContent = this.value + "%";
+  if (bridge && bridge.saveDockPref) bridge.saveDockPref("bw", this.value);
+};
+document.querySelectorAll(".nav").forEach((b) => {
+  const start = () => {
+    held = false;
+    timer = setTimeout(() => {
+      held = true;
+      panel.classList.add("open");
+      flash(b);
+    }, 450);
+  };
+  const end = () => {
+    clearTimeout(timer);
+    if (!held) {
+      flash(b);
+      if (bridge && bridge.onNavAction) bridge.onNavAction(b.dataset.act);
+    }
+  };
+  b.addEventListener("pointerdown", start);
+  b.addEventListener("pointerup", end);
+  b.addEventListener("pointercancel", () => clearTimeout(timer));
+});
+document.getElementById("closeBtn").onclick = () => panel.classList.remove("open");
+document.getElementById("hideBtn").onclick = () => {
+  panel.classList.remove("open");
+  setSide(side);
+  wrap.classList.add("hide");
+  edge.classList.add("show");
+};
+edge.addEventListener("pointerdown", (e) => {
+  sx = e.clientX;
+  sy = e.clientY;
+  startTop = edge.getBoundingClientRect().top;
+  dragging = true;
+  moved = false;
+});
+window.addEventListener("pointermove", (e) => {
+  if (!dragging) return;
+  if (Math.abs(e.clientX - sx) > 8 || Math.abs(e.clientY - sy) > 8) moved = true;
+  if (!moved) return;
+  const maxTop = window.innerHeight - 84;
+  edge.style.top = Math.max(16, Math.min(maxTop, startTop + (e.clientY - sy))) + "px";
+  setSide(e.clientX < window.innerWidth / 2 ? "left" : "right");
+});
+window.addEventListener("pointerup", () => { dragging = false; });
+edge.onclick = () => {
+  if (moved) { moved = false; return; }
+  wrap.classList.remove("hide");
+  edge.classList.remove("show");
+};
+sList.onclick = (e) => {
+  const row = e.target.closest(".row");
+  if (row) {
+    const it = row.parentNode;
+    const op = !it.classList.contains("open");
+    sList.querySelectorAll(".item").forEach((x) => x.classList.remove("open"));
+    if (op) it.classList.add("open");
+    return;
+  }
+  const lf = e.target.closest(".leaf");
+  if (!lf) return;
+  lf.closest(".sub").querySelectorAll(".leaf").forEach((x) => x.classList.remove("sel"));
+  lf.classList.add("sel");
+  if (lf.dataset.ic) {
+    applyPack(lf.dataset.ic);
+    if (bridge && bridge.saveDockPref) bridge.saveDockPref("ic", lf.dataset.ic);
+  }
+  if (lf.dataset.br) {
+    barCls.forEach((k) => dock.classList.remove(k));
+    if (lf.dataset.br !== "pill") dock.classList.add(lf.dataset.br);
+    if (bridge && bridge.saveDockPref) bridge.saveDockPref("br", lf.dataset.br);
+  }
+  if (lf.dataset.sd) {
+    setSide(lf.dataset.sd);
+    if (bridge && bridge.saveDockPref) bridge.saveDockPref("sd", lf.dataset.sd);
+  }
+};
+</script>
+</body>
+</html>

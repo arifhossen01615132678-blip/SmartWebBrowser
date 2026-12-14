@@ -1,8 +1,10 @@
 package com.smart.webbrowser
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
 import android.content.Context
 import android.content.Intent
+import android.graphics.Path
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -16,7 +18,9 @@ import android.widget.Toast
 object SmartVpnHelper {
     const val WARP_PKG = "com.cloudflare.onedotonedotonedotone"
     var isAutoTogglePending = false
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var returnCallback: (() -> Unit)? = null
+    private var fallbackReturn: Runnable? = null
 
     fun isVpnActive(context: Context): Boolean {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -56,8 +60,11 @@ object SmartVpnHelper {
             }
             activity.startActivity(back)
             activity.overridePendingTransition(0, 0)
-            Handler(Looper.getMainLooper()).postDelayed({ onDone() }, 600)
+            mainHandler.postDelayed({ onDone() }, 550)
         }
+        fallbackReturn?.let { mainHandler.removeCallbacks(it) }
+        fallbackReturn = Runnable { if (isAutoTogglePending) finishAndReturn() }
+        mainHandler.postDelayed(fallbackReturn!!, 3200)
         launch.addFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or
@@ -68,35 +75,42 @@ object SmartVpnHelper {
         activity.overridePendingTransition(0, 0)
     }
 
-    fun onWarpToggled() {
+    fun finishAndReturn() {
+        if (!isAutoTogglePending) return
         isAutoTogglePending = false
-        Handler(Looper.getMainLooper()).postDelayed({
+        fallbackReturn?.let { mainHandler.removeCallbacks(it) }
+        mainHandler.postDelayed({
             returnCallback?.invoke()
             returnCallback = null
-        }, 120)
+        }, 280)
     }
 }
 
 class SmartWarpAutoService : AccessibilityService() {
+    private var tapped = false
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (!SmartVpnHelper.isAutoTogglePending) return
+        if (!SmartVpnHelper.isAutoTogglePending) { tapped = false; return }
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != SmartVpnHelper.WARP_PKG) return
-        if (findAndClickWarpSwitch(root)) SmartVpnHelper.onWarpToggled()
+        if (!tapped && hasWarpHomeLoaded(root)) {
+            tapped = true
+            val dm = resources.displayMetrics
+            val path = Path().apply { moveTo(dm.widthPixels * 0.5f, dm.heightPixels * 0.44f) }
+            val stroke = GestureDescription.StrokeDescription(path, 0, 70)
+            dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+            SmartVpnHelper.finishAndReturn()
+        }
     }
 
-    private fun findAndClickWarpSwitch(node: AccessibilityNodeInfo?): Boolean {
-        if (node == null) return false
-        val cls = node.className?.toString() ?: ""
-        val hint = "${node.text ?: ""} ${node.contentDescription ?: ""}".lowercase()
-        val match = cls.contains("Switch") || cls.contains("Toggle") || node.isCheckable ||
-            hint.contains("connect") || hint.contains("disconnect") || hint.contains("warp")
-        if (node.isClickable && match) {
-            node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    private fun hasWarpHomeLoaded(node: AccessibilityNodeInfo): Boolean {
+        val txt = "${node.text ?: ""} ${node.contentDescription ?: ""}".lowercase()
+        if (txt.contains("disconnected") || txt.contains("connected") || txt.contains("connecting")) {
             return true
         }
         for (i in 0 until node.childCount) {
-            if (findAndClickWarpSwitch(node.getChild(i))) return true
+            val child = node.getChild(i) ?: continue
+            if (hasWarpHomeLoaded(child)) return true
         }
         return false
     }

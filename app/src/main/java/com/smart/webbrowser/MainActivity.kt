@@ -276,6 +276,7 @@ class MainActivity : AppCompatActivity() {
             openTab(tab)
             wv.loadUrl(url)
         }
+
         @JavascriptInterface
         fun getInstalledBrowsers(): String {
             val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))
@@ -342,6 +343,7 @@ class MainActivity : AppCompatActivity() {
         fun saveDockPref(key: String, value: String) {
             prefs.edit().putString("dock_$key", value).apply()
         }
+
         @JavascriptInterface
         fun onNavAction(action: String) = runOnUiThread {
             when (action) {
@@ -368,7 +370,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-        
+        }
 
         @JavascriptInterface
         fun getRamInfo(): String {
@@ -394,6 +396,7 @@ class MainActivity : AppCompatActivity() {
             }
             return arr.toString()
         }
+
 
         @JavascriptInterface
         fun togglePinRecentTab(id: String, locked: Boolean) {

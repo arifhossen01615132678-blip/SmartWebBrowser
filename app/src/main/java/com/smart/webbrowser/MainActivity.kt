@@ -411,7 +411,7 @@ class MainActivity : AppCompatActivity() {
             tabs.removeAll { it.id == id }
         }
 
-        @JavascriptInterface
+               @JavascriptInterface
         fun clearUnlockedRecentTabs() = runOnUiThread {
             tabs.filter { !it.locked }.forEach { it.webView.destroy() }
             tabs.removeAll { !it.locked }
@@ -422,8 +422,6 @@ class MainActivity : AppCompatActivity() {
             showAssetPage("home.html", showDock = true)
         }
     }
-        
-  
 
     fun toggleGlobalLanguageFromSettings() {
         val cur = prefs.getString("lang", "en")

@@ -423,14 +423,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
         
+        }
+
     fun toggleGlobalLanguageFromSettings() {
         val cur = prefs.getString("lang", "en")
         prefs.edit().putString("lang", if (cur == "bn") "en" else "bn").apply()
     }
 
     private fun showAppOpeningSplash() {
-        val d = resources.displayMetrics.density
-        val splash = LinearLayout(this).apply {
+        val ctx: Context = this@MainActivity
+        val d = ctx.resources.displayMetrics.density
+        val splash = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setBackgroundColor(Color.parseColor("#070A12"))
@@ -439,32 +442,32 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
-        val card = FrameLayout(this).apply {
+        val card = FrameLayout(ctx).apply {
             layoutParams = LinearLayout.LayoutParams((94 * d).toInt(), (94 * d).toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = 26 * d
                 setColor(Color.parseColor("#0C1220"))
                 setStroke((2.2f * d).toInt(), Color.parseColor("#22C55E"))
             }
-            addView(android.widget.ImageView(this@MainActivity).apply {
+            addView(android.widget.ImageView(ctx).apply {
                 setImageResource(R.drawable.ic_app_logo)
                 layoutParams = FrameLayout.LayoutParams((48 * d).toInt(), (48 * d).toInt(), Gravity.CENTER)
             })
         }
-        val title = android.widget.TextView(this).apply {
+        val title = android.widget.TextView(ctx).apply {
             text = "SmartWeb"
             setTextColor(Color.parseColor("#4ADE80"))
             textSize = 23f
             setPadding(0, (16 * d).toInt(), 0, (16 * d).toInt())
         }
-        val track = FrameLayout(this).apply {
+        val track = FrameLayout(ctx).apply {
             layoutParams = LinearLayout.LayoutParams((210 * d).toInt(), (4.5f * d).toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = 99f
                 setColor(Color.parseColor("#1FFFFFFF"))
             }
         }
-        val fill = View(this).apply {
+        val fill = View(ctx).apply {
             layoutParams = FrameLayout.LayoutParams((96 * d).toInt(), ViewGroup.LayoutParams.MATCH_PARENT)
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
@@ -490,4 +493,3 @@ class MainActivity : AppCompatActivity() {
         }, 2000)
     }
 }
- 

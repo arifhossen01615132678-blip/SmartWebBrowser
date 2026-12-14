@@ -368,7 +368,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-        }
+        
 
         @JavascriptInterface
         fun getRamInfo(): String {

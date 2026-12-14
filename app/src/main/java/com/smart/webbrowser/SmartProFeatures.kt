@@ -1,8 +1,6 @@
 package com.smart.webbrowser
 
 import android.app.Dialog
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -10,6 +8,7 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.webkit.WebResourceResponse
@@ -34,7 +33,6 @@ object SmartProFeatures {
         Triple("DuckDuckGo", "D", Uri.Builder().scheme("https").authority("duckduckgo.com").build().toString() + "/?q="),
         Triple("Bing", "B", Uri.Builder().scheme("https").authority("bing.com").appendPath("search").build().toString() + "?q=")
     )
-
     val themes = listOf(
         Triple("Obsidian Dark", "#0D0F14", "#38BDF8"),
         Triple("AMOLED Pure Black", "#000000", "#10B981"),
@@ -69,7 +67,7 @@ object SmartProFeatures {
         showDarkNumpadDialog(
             activity = activity,
             title = if (saved.isEmpty()) "Set Special Code" else "Unlock App",
-            subtitle = if (saved.isEmpty()) "Minimum 4 digits for first setup" else "Enter your Special Code"
+            subtitle = if (saved.isEmpty()) "Tap below to set 4+ digits" else "Tap below to enter Special Code"
         ) { code, dlg, errView ->
             if (saved.isEmpty()) {
                 if (code.length < 4) errView.text = "Enter at least 4 digits"
@@ -86,53 +84,71 @@ object SmartProFeatures {
         subtitle: String,
         onSubmit: (String, Dialog, TextView) -> Unit
     ) {
-        val dlg = Dialog(activity)
+        val dlg = Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dlg.setCancelable(false)
-        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.parseColor("#090D16")))
+        val d = activity.resources.displayMetrics.density
 
-        val card = LinearLayout(activity).apply {
+        val root = FrameLayout(activity).apply {
+            setBackgroundColor(Color.parseColor("#090D16"))
+        }
+        val topBox = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            background = makeMinimalCard("#111622", 20f, "#38BDF8")
-            setPadding(42, 42, 42, 36)
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            ).apply { topMargin = (130 * d).toInt() }
         }
-        card.addView(TextView(activity).apply {
-            text = title; setTextColor(Color.WHITE); textSize = 19f
+        topBox.addView(TextView(activity).apply {
+            text = title; setTextColor(Color.WHITE); textSize = 22f
         })
-        card.addView(TextView(activity).apply {
-            text = subtitle; setTextColor(Color.parseColor("#94A3B8")); textSize = 12.5f
-            setPadding(0, 6, 0, 18)
+        topBox.addView(TextView(activity).apply {
+            text = subtitle; setTextColor(Color.parseColor("#94A3B8")); textSize = 13f
+            setPadding(0, 8, 0, 24)
         })
         val dots = TextView(activity).apply {
-            text = "○  ○  ○  ○"; setTextColor(Color.parseColor("#38BDF8")); textSize = 20f
-            setPadding(0, 4, 0, 6)
+            text = "○   ○   ○   ○"; setTextColor(Color.parseColor("#38BDF8")); textSize = 22f
+            gravity = Gravity.CENTER
+            background = makeMinimalCard("#131A29", 14f, "#334155")
+            setPadding((36 * d).toInt(), (14 * d).toInt(), (36 * d).toInt(), (14 * d).toInt())
         }
         val err = TextView(activity).apply {
-            text = ""; setTextColor(Color.parseColor("#F87171")); textSize = 12f
-            setPadding(0, 0, 0, 12)
+            text = ""; setTextColor(Color.parseColor("#F87171")); textSize = 12.5f
+            setPadding(0, 10, 0, 0)
         }
-        card.addView(dots); card.addView(err)
+        topBox.addView(dots); topBox.addView(err)
+
+        val kbSheet = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#111622"))
+            setPadding((8 * d).toInt(), (10 * d).toInt(), (8 * d).toInt(), (18 * d).toInt())
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM
+            )
+        }
+        dots.setOnClickListener { kbSheet.visibility = View.VISIBLE }
+        root.setOnClickListener { kbSheet.visibility = View.GONE }
 
         val buf = StringBuilder()
         fun refreshDots() {
             val total = maxOf(4, buf.length)
-            dots.text = (0 until total).joinToString("  ") { if (it < buf.length) "●" else "○" }
+            dots.text = (0 until total).joinToString("   ") { if (it < buf.length) "●" else "○" }
         }
-        val rows = listOf(
-            listOf("1", "2", "3"),
-            listOf("4", "5", "6"),
-            listOf("7", "8", "9"),
-            listOf("DEL", "0", "OK")
-        )
+        val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("DEL", "0", "OK"))
         rows.forEach { r ->
             val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
             r.forEach { key ->
                 val bg = if (key == "OK") "#2563EB" else if (key == "DEL") "#2B1D24" else "#1B2230"
-                val btn = TextView(activity).apply {
-                    text = key; setTextColor(Color.WHITE); textSize = 15f; gravity = Gravity.CENTER
-                    background = makeMinimalCard(bg, 12f)
-                    layoutParams = LinearLayout.LayoutParams(170, 108).apply { setMargins(8, 8, 8, 8) }
+                row.addView(TextView(activity).apply {
+                    text = key; setTextColor(Color.WHITE); textSize = 16f; gravity = Gravity.CENTER
+                    background = makeMinimalCard(bg, 10f)
+                    layoutParams = LinearLayout.LayoutParams(0, (52 * d).toInt(), 1f).apply { setMargins(6, 6, 6, 6) }
                     setOnClickListener {
                         err.text = ""
                         when (key) {
@@ -142,20 +158,19 @@ object SmartProFeatures {
                         }
                         refreshDots()
                     }
-                }
-                row.addView(btn)
+                })
             }
-            card.addView(row)
+            kbSheet.addView(row)
         }
-        dlg.setContentView(card)
-        dlg.show()
+        root.addView(topBox); root.addView(kbSheet)
+        dlg.setContentView(root); dlg.show()
     }
     fun showChangeSpecialCodeDialog(activity: MainActivity, isBn: Boolean) {
         val saved = getSpecialCode(activity)
-        showDarkNumpadDialog(activity, "Current Special Code", "Verify existing code first") { cur, d1, e1 ->
+        showDarkNumpadDialog(activity, "Current Special Code", "Tap box below to verify") { cur, d1, e1 ->
             if (saved.isNotEmpty() && cur != saved) { e1.text = "Incorrect code"; return@showDarkNumpadDialog }
             d1.dismiss()
-            showDarkNumpadDialog(activity, "New Special Code", "Enter at least 4 digits") { nw, d2, e2 ->
+            showDarkNumpadDialog(activity, "New Special Code", "Tap box below (min 4 digits)") { nw, d2, e2 ->
                 if (nw.length < 4) { e2.text = "Minimum 4 digits"; return@showDarkNumpadDialog }
                 saveSpecialCode(activity, nw)
                 d2.dismiss()

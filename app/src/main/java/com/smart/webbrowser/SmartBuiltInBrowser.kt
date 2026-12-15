@@ -531,7 +531,7 @@ object SmartBuiltInBrowser {
         card.addView(scroll)
 
         // Bottom Full Browser Settings Button
-        card.addView(TextView(activity).apply {
+                card.addView(TextView(activity).apply {
             text = if (isBn) "সম্পূর্ণ ব্রাউজার সেটিংস ⚙" else "Full Browser Settings"
             gravity = Gravity.CENTER
             setTextColor(pal.accentText)
@@ -541,10 +541,7 @@ object SmartBuiltInBrowser {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = (8 * d).toInt()
             }
-            setOnClickListener {
-                dlg.dismiss()
-                showFullBrowserSettingsDialog(activity, callbacks)
-            }
+            setOnClickListener { popup.dismiss(); showFullBrowserSettingsDialog(activity, callbacks) }
         })
 
         if (isIncog) {
@@ -557,10 +554,22 @@ object SmartBuiltInBrowser {
             })
         }
 
-        dlg.setContentView(card)
-        dlg.window?.setLayout((activity.resources.displayMetrics.widthPixels * 0.92f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
-        dlg.show()
+        card.measure(
+            View.MeasureSpec.makeMeasureSpec(popupWidth, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(activity.resources.displayMetrics.heightPixels, View.MeasureSpec.AT_MOST)
+        )
+        val loc = IntArray(2)
+        anchorView.getLocationOnScreen(loc)
+        val xPos = (loc[0] + anchorView.width - popupWidth).coerceAtLeast((10 * d).toInt())
+        val yPos = if (SmartProFeatures.browserBarBottom) {
+            (loc[1] - card.measuredHeight - (8 * d).toInt()).coerceAtLeast((24 * d).toInt())
+        } else {
+            loc[1] + anchorView.height + (6 * d).toInt()
+        }
+        popup.showAtLocation(anchorView, Gravity.NO_GRAVITY, xPos, yPos)
     }
+
+
 
     fun showFullBrowserSettingsDialog(activity: MainActivity, callbacks: BrowserChromeCallbacks? = null) {
         SmartProFeatures.init(activity)

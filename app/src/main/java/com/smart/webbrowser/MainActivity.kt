@@ -194,15 +194,16 @@ class MainActivity : AppCompatActivity() {
         )
         setupBack()
         syncPinFromFirebase()
-        showAppOpeningSplash()
-        SmartProFeatures.requireSpecialCodeOnLaunch(this, false) {
-            isUnlocked = true
-            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            pushPinToFirebase(SmartProFeatures.getSpecialCode(this))
-            restoreTabsState()
-            showHome()
+        showAppOpeningSplash {
+            SmartProFeatures.requireSpecialCodeOnLaunch(this, false) {
+                isUnlocked = true
+                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                pushPinToFirebase(SmartProFeatures.getSpecialCode(this))
+                restoreTabsState()
+                showHome()
+            }
         }
-    }
+
 
     override fun onResume() {
         super.onResume()
@@ -299,11 +300,16 @@ class MainActivity : AppCompatActivity() {
                 }
                 intent.setPackage(null)
             }
-            if (intent.resolveActivity(packageManager) != null) {
-                startActivity(intent)
+            val ri = packageManager.resolveActivity(intent, 0)
+            if (ri != null) {
+                val rPkg = ri.activityInfo.packageName
+                val rName = ri.loadLabel(packageManager).toString()
+                intent.setPackage(rPkg)
+                SmartVpnHelper.launchExternalWithOverlay(this, rPkg, rName, intent)
             }
         } catch (_: Exception) {}
     }
+
 
     private fun openWebAppTab(url: String, label: String) {
         val existing = tabs.firstOrNull { it.url == url }
@@ -509,10 +515,25 @@ class MainActivity : AppCompatActivity() {
                 isUserGesture: Boolean,
                 resultMsg: Message?
             ): Boolean {
-                val url = view?.hitTestResult?.extra
-                if (!url.isNullOrBlank()) view.loadUrl(url)
-                return false
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                val temp = WebView(this@MainActivity).apply {
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                            v: WebView?,
+                            req: WebResourceRequest?
+                        ): Boolean {
+                            val target = req?.url?.toString()
+                            if (!target.isNullOrBlank()) view?.loadUrl(target)
+                            v?.destroy()
+                            return true
+                        }
+                    }
+                }
+                transport.webView = temp
+                resultMsg.sendToTarget()
+                return true
             }
+
 
             override fun onShowFileChooser(
                 webView: WebView?,
@@ -572,8 +593,7 @@ class MainActivity : AppCompatActivity() {
                 val u = request?.url?.toString() ?: return false
                 if (u.startsWith("http://") || u.startsWith("https://")) {
                     tabs.firstOrNull { it.webView == view }?.url = u
-                    view?.loadUrl(u)
-                    return true
+                    return false
                 }
                 return try {
                     val i = Intent(Intent.ACTION_VIEW, Uri.parse(u))
@@ -583,6 +603,7 @@ class MainActivity : AppCompatActivity() {
                     true
                 }
             }
+
 
             override fun shouldInterceptRequest(
                 view: WebView?,
@@ -709,7 +730,8 @@ class MainActivity : AppCompatActivity() {
         if (currentScreen == "home") showHome()
     }
 
-    private fun showAppOpeningSplash() {
+    private fun showAppOpeningSplash(onDone: () -> Unit) {
+
         val d = resources.displayMetrics.density
         val splash = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -774,6 +796,7 @@ class MainActivity : AppCompatActivity() {
         fill.translationX = -100 * d
         fill.animate().translationX(210 * d).setDuration(1900).start()
         splash.postDelayed({
+            onDone()
             splash.animate().alpha(0f).setDuration(260).withEndAction {
                 root.removeView(splash)
             }.start()

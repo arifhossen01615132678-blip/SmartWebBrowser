@@ -323,9 +323,10 @@ object SmartBuiltInBrowser {
             root.addView(webStack)
         }
 
-        fun openBrowserMenu() {
+            fun openBrowserMenu() {
             showBrowserMenuSheet(
                 activity = activity,
+                anchorView = btnMenuMini,
                 callbacks = callbacks,
                 onOpenFind = {
                     findBar.visibility = View.VISIBLE
@@ -333,6 +334,7 @@ object SmartBuiltInBrowser {
                 }
             )
         }
+
         btnMenuMini.setOnClickListener { openBrowserMenu() }
 
         val updateHeader: (String, String, Boolean, Boolean, Boolean, Int) -> Unit =
@@ -392,8 +394,9 @@ object SmartBuiltInBrowser {
         }
     }
 
-    fun showBrowserMenuSheet(
+        fun showBrowserMenuSheet(
         activity: MainActivity,
+        anchorView: View,
         callbacks: BrowserChromeCallbacks,
         onOpenFind: () -> Unit
     ) {
@@ -401,20 +404,24 @@ object SmartBuiltInBrowser {
         val pal = SmartProFeatures.palette(activity)
         val isBn = SmartProFeatures.isBn(activity)
         val d = activity.resources.displayMetrics.density
-        val dlg = Dialog(activity)
-        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        val popupWidth = (activity.resources.displayMetrics.widthPixels * 0.86f).toInt().coerceAtMost((340 * d).toInt())
 
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             background = SmartProFeatures.makeCard(pal.surface, 22 * d, pal.border, (1.2f * d).toInt())
             setPadding((14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt())
+            elevation = 16 * d
         }
 
+        val popup = PopupWindow(card, popupWidth, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            isOutsideTouchable = true
+            elevation = 16 * d
+        }
         val (curUrl, curTitle, isIncog) = callbacks.getCurrentTabInfo()
 
         // Top 4 Quick Actions
-        val quickRow = LinearLayout(activity).apply {
+                val quickRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, (10 * d).toInt())
@@ -435,10 +442,12 @@ object SmartBuiltInBrowser {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     if (idx < 3) marginEnd = (6 * d).toInt()
                 }
-                setOnClickListener { dlg.dismiss(); act() }
+                setOnClickListener { popup.dismiss(); act() }
             })
         }
         card.addView(quickRow)
+
+
 
         // Grid of Browser Actions (Unified Glass Tiles)
         val items = listOf(

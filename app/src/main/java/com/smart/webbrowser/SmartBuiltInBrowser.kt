@@ -229,7 +229,7 @@ object SmartBuiltInBrowser {
                 } else false
             }
 
-            }
+            
         }
 
         val btnStar = TextView(activity).apply {

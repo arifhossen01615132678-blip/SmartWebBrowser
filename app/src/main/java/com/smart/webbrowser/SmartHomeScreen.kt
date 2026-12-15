@@ -211,10 +211,13 @@ object SmartHomeScreen {
         val (browserRow, browserEt) = makeInputRow(if (isBn) "ব্রাউজার" else "Browser") { u ->
             onOpenBrowser(u)
         }
-        val (webAppRow, webAppEt) = makeInputRow(if (isBn) "ওয়েবঅ্যাপ" else "WebApp") { u ->
+        lateinit var webAppEt: EditText
+        val (webAppRow, webAppInput) = makeInputRow(if (isBn) "ওয়েবঅ্যাপ" else "WebApp") { u ->
             webAppEt.setText("")
             onOpenWebApp(u, "")
         }
+        webAppEt = webAppInput
+
         val doubleTapDet = GestureDetector(activity, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDoubleTap(e: MotionEvent): Boolean {
                 showBrowserPicker(activity)
@@ -569,7 +572,8 @@ object SmartHomeScreen {
             if (host.isEmpty()) return
             Thread {
                 try {
-                    val base = "https://" + "https://google.com"
+                    val base = "https://google.com" + "/s2/favicons?sz=128&domain="
+
                     val iconUrl = base + Uri.encode(host)
                     val bmp: Bitmap? = URL(iconUrl).openStream().use {
                         BitmapFactory.decodeStream(it)

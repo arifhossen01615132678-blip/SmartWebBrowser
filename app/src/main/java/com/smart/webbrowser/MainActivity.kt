@@ -776,13 +776,7 @@ class MainActivity : AppCompatActivity() {
                 if (prevScreenBeforeRecents != "home" && prevTab != null) showTab(prevTab) else showHome()
             }
         ))
-        showOnlyHost(recentsHost); SmartDockAndRecents.syncDockVisibility(this, false); updateStageInsets()
-    }
-
-        showOnlyHost(recentsHost)
-        SmartDockAndRecents.syncDockVisibility(this, false)
-        updateStageInsets()
-    }
+        
 
     private fun showWebAppMenu(tab: WebTab) {
         val isBn = SmartProFeatures.isBn(this)
@@ -1001,7 +995,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         applyWebViewMode(this, desktop, isWebApp, zoomEnabled)
-        v
+        
         val cm = CookieManager.getInstance()
         cm.setAcceptCookie(!isIncognito)
         cm.setAcceptThirdPartyCookies(this, !isIncognito)

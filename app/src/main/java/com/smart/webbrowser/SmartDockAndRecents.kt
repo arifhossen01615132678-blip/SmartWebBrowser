@@ -237,28 +237,33 @@ object SmartDockAndRecents {
         }
 
         dockStyleRef = { applyDockStyle() }
-                dockVisRef = { visible ->
+                        dockVisRef = { visible ->
             prefs.edit().putBoolean("dock_hidden", !visible).commit()
             if (visible) {
                 edgeHandle.visibility = View.GONE
                 dockWrap.visibility = View.VISIBLE
                 dockWrap.bringToFront()
+                dockWrap.animate().translationY(0f).alpha(1f).setDuration(240L).start()
             } else {
-                dockWrap.visibility = View.GONE
-                val curSide = prefs.getString("dock_sd", "right") ?: "right"
-                val screenW = root.width.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels
-                val screenH = root.height.takeIf { it > 0 } ?: activity.resources.displayMetrics.heightPixels
-                val handleW = (7 * d).toInt()
-                val handleH = (68 * d).toInt()
-                edgeHandle.x = if (curSide == "left") 0f else (screenW - handleW).toFloat().coerceAtLeast(0f)
-                val savedY = prefs.getFloat("dock_edge_y", -1f)
-                val maxH = (screenH - handleH - 16f * d).coerceAtLeast(16f * d)
-                edgeHandle.y = (if (savedY > 0f) savedY else screenH * 0.72f).coerceIn(16f * d, maxH)
-                edgeHandle.visibility = View.VISIBLE
-                edgeHandle.bringToFront()
+                val slideDist = (dockWrap.height.takeIf { it > 0 } ?: (84 * d).toInt()).toFloat() + 36f * d
+                dockWrap.animate().translationY(slideDist).alpha(0f).setDuration(220L).withEndAction {
+                    dockWrap.visibility = View.GONE
+                    val curSide = prefs.getString("dock_sd", "right") ?: "right"
+                    val screenW = root.width.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels
+                    val screenH = root.height.takeIf { it > 0 } ?: activity.resources.displayMetrics.heightPixels
+                    val handleW = (7 * d).toInt()
+                    val handleH = (68 * d).toInt()
+                    edgeHandle.x = if (curSide == "left") 0f else (screenW - handleW).toFloat().coerceAtLeast(0f)
+                    val savedY = prefs.getFloat("dock_edge_y", -1f)
+                    val maxH = (screenH - handleH - 16f * d).coerceAtLeast(16f * d)
+                    edgeHandle.y = (if (savedY > 0f) savedY else screenH * 0.72f).coerceIn(16f * d, maxH)
+                    edgeHandle.visibility = View.VISIBLE
+                    edgeHandle.bringToFront()
+                }.start()
             }
             onDockVisibilityChanged(visible)
         }
+
 
 
         edgeHandle.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
@@ -527,9 +532,10 @@ object SmartDockAndRecents {
         activity: Activity,
         entries: List<RecentEntry>,
         onOpen: (String) -> Unit,
-        onPin: (String, Boolean) -> Unit,
+                onPin: (String, Boolean) -> Unit,
         onCloseOne: (String) -> Unit,
-        onClearUnlocked: () -> Unit
+        onClearUnlocked: () -> Unit,
+        onDismissEmpty: () -> Unit = {}
     ): View {
         val pal = SmartProFeatures.palette(activity)
         val isBn = SmartProFeatures.isBn(activity)
@@ -543,6 +549,7 @@ object SmartDockAndRecents {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
+            setOnClickListener { onDismissEmpty() }
         }
         val mi = ActivityManager.MemoryInfo()
         (activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mi)
@@ -550,6 +557,7 @@ object SmartDockAndRecents {
         val total = String.format(Locale.US, "%.1f", mi.totalMem / (1024.0 * 1024.0 * 1024.0))
         wrap.addView(TextView(activity).apply {
             text = if (isBn) "$free GB / $total GB খালি" else "$free GB of $total GB available"
+
             setTextColor(pal.textSecondary)
             textSize = 12f
             layoutParams = FrameLayout.LayoutParams(

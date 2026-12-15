@@ -77,7 +77,8 @@ object SmartVpnHelper {
         externalOpenedAt = System.currentTimeMillis()
         val svc = SmartWarpAutoService.instance
         if (svc != null) {
-            SmartOverlayManager.showOverlay(svc, "Opening", trackedExternalLabel)
+            SmartOverlayManager.showOverlay(svc, "Opening")
+
             handler.postDelayed({
                 if (trackedExternalPkg == pkg) SmartOverlayManager.hideOverlay()
             }, 3500L)
@@ -117,7 +118,8 @@ object SmartVpnHelper {
         statusCallback = onStatusChanged
 
         SmartWarpAutoService.instance?.let { svc ->
-            SmartOverlayManager.showOverlay(svc, "Connecting", "1.1.1.1 WARP")
+            SmartOverlayManager.showOverlay(svc, "Connecting")
+
         }
         li.addFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -139,7 +141,8 @@ object SmartVpnHelper {
             isAutoTogglePending = false
             warpTapped = false
             SmartWarpAutoService.instance?.let { svc ->
-                SmartOverlayManager.showSuccess(svc, "Successful")
+                SmartOverlayManager.showSuccessful()
+
             }
             handler.postDelayed({
                 SmartOverlayManager.hideOverlay()
@@ -200,7 +203,8 @@ class SmartWarpAutoService : AccessibilityService() {
             val label = SmartVpnHelper.trackedExternalLabel
             SmartVpnHelper.isClosingExternal = true
             SmartVpnHelper.trackedExternalPkg = ""
-            SmartOverlayManager.showOverlay(this, "Closing", label)
+            SmartOverlayManager.showOverlay(this, "Closing")
+
             performGlobalAction(GLOBAL_ACTION_RECENTS)
             svcHandler.postDelayed({
                 val x = findCardCenterX(label) ?: (resources.displayMetrics.widthPixels * 0.88f)

@@ -632,7 +632,15 @@ object SmartProFeatures {
             isWebApp && !enableZoom -> "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
             else -> "width=device-width, initial-scale=1.0, viewport-fit=cover"
         }
-        val vp = "var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m);}m.content='$vpContent';"
+                val vp = "var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';(document.head||document.documentElement).appendChild(m);}m.content='$vpContent';"
+        val pwaSpoof = if (isWebApp) {
+            "try{" +
+                "Object.defineProperty(navigator,'standalone',{get:function(){return true;},configurable:true});" +
+                "var _origMM=window.matchMedia;" +
+                "window.matchMedia=function(q){if(q&&q.indexOf('display-mode')!==-1&&(q.indexOf('standalone')!==-1||q.indexOf('fullscreen')!==-1)){return{matches:true,media:q,onchange:null,addListener:function(){},removeListener:function(){},addEventListener:function(){},removeEventListener:function(){},dispatchEvent:function(){return false;}};}return _origMM?_origMM.call(window,q):{matches:false,media:q};};" +
+                "window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();e.stopImmediatePropagation();},true);" +
+            "}catch(e){}"
+        } else ""
         val bgAudio = if (isWebApp) {
             "try{Object.defineProperty(document,'hidden',{get:function(){return false;},configurable:true});Object.defineProperty(document,'visibilityState',{get:function(){return 'visible';},configurable:true});document.addEventListener('visibilitychange',function(e){e.stopImmediatePropagation();},true);}catch(e){}"
         } else ""
@@ -642,7 +650,8 @@ object SmartProFeatures {
         val appCss = if (isWebApp) {
             "if(!document.getElementById('sw_app_css')){var s=document.createElement('style');s.id='sw_app_css';s.textContent='html,body{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:contain;}';(document.head||document.documentElement).appendChild(s);}"
         } else ""
-        wv.evaluateJavascript("(function(){try{$vp $bgAudio $adHide $appCss}catch(e){}})();", null)
+        wv.evaluateJavascript("(function(){try{$vp $pwaSpoof $bgAudio $adHide $appCss}catch(e){}})();", null)
+
         if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
             WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, isNightMode)
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

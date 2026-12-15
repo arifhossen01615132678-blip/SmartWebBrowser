@@ -995,7 +995,15 @@ class MainActivity : AppCompatActivity() {
             }
         }
         applyWebViewMode(this, desktop, isWebApp, zoomEnabled)
-        
+                if (!isWebApp) {
+            setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+                val dy = scrollY - oldScrollY
+                val bar = (browserHost.getChildAt(0) as? ViewGroup)?.getChildAt(if (SmartProFeatures.browserBarBottom) 1 else 0)
+                if (dy > 14) bar?.animate()?.translationY(if (SmartProFeatures.browserBarBottom) bar.height.toFloat() + 20f else -bar.height.toFloat() - 20f)?.alpha(0f)?.setDuration(180L)?.start()
+                else if (dy < -14 || scrollY <= 10) bar?.animate()?.translationY(0f)?.alpha(1f)?.setDuration(180L)?.start()
+            }
+        }
+
         val cm = CookieManager.getInstance()
         cm.setAcceptCookie(!isIncognito)
         cm.setAcceptThirdPartyCookies(this, !isIncognito)

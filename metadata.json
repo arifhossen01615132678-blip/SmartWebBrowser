@@ -1,0 +1,5 @@
+{
+  "name": "SmartWeb Browser",
+  "description": "Privacy-focused SmartWeb browser launcher with customizable home screen, floating dock, recents switcher, virtual trackpad, cloud backup, and Smart Note Pro.",
+  "requestFramePermissions": []
+}

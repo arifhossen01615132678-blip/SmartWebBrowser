@@ -46,28 +46,39 @@ object SmartOverlayManager {
         GradientDrawable.Orientation.TL_BR,
         intArrayOf(Color.parseColor("#F3EBDA"), Color.parseColor("#D8CBB2"))
     ).apply { cornerRadius = radiusDp * 2.5f }
+
     fun showOverlay(serviceContext: Context, word: String) {
         mainHandler.post {
             if (overlayRoot == null) buildView(serviceContext)
             val root = overlayRoot ?: return@post
+            val pal = SmartProFeatures.palette(serviceContext)
+            root.setBackgroundColor(pal.bgBottom)
             root.animate().cancel()
             root.alpha = 1f
             root.visibility = View.VISIBLE
-            startLetters(word)
+            startLetters(word, pal.textPrimary)
             startMultiColorBar()
         }
     }
 
     fun showSuccessful(onDone: (() -> Unit)? = null) {
+        showResult("Successful", "#22C55E", onDone)
+    }
+
+    fun showFailed(msg: String = "Timed Out", onDone: (() -> Unit)? = null) {
+        showResult(msg, "#F87171", onDone)
+    }
+
+    private fun showResult(label: String, colorHex: String, onDone: (() -> Unit)?) {
         mainHandler.post {
             letterLoop?.let { mainHandler.removeCallbacks(it) }
             barLoop?.let { mainHandler.removeCallbacks(it) }
             val row = lettersRow ?: return@post
             row.removeAllViews()
             row.addView(TextView(row.context).apply {
-                text = "Successful"
-                setTextColor(Color.parseColor("#22C55E"))
-                textSize = 26f
+                text = label
+                setTextColor(Color.parseColor(colorHex))
+                textSize = 24f
             })
             val fill = barFill ?: return@post
             val track = barTrack ?: return@post
@@ -76,9 +87,9 @@ object SmartOverlayManager {
             fill.layoutParams = fill.layoutParams.apply { width = track.width.coerceAtLeast(220) }
             fill.background = GradientDrawable().apply {
                 cornerRadius = 99f
-                setColor(Color.parseColor("#22C55E"))
+                setColor(Color.parseColor(colorHex))
             }
-            mainHandler.postDelayed({ onDone?.invoke() }, 420)
+            mainHandler.postDelayed({ onDone?.invoke() }, 450)
         }
     }
 
@@ -87,9 +98,12 @@ object SmartOverlayManager {
             letterLoop?.let { mainHandler.removeCallbacks(it) }
             barLoop?.let { mainHandler.removeCallbacks(it) }
             val root = overlayRoot ?: return@post
-            root.animate().alpha(0f).setDuration(300).withEndAction {
+            root.animate().alpha(0f).setDuration(260).withEndAction {
                 try { wm?.removeView(root) } catch (_: Exception) {}
                 overlayRoot = null
+                lettersRow = null
+                barTrack = null
+                barFill = null
             }.start()
         }
     }
@@ -98,8 +112,9 @@ object SmartOverlayManager {
         val d = ctx.resources.displayMetrics.density
         val manager = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         wm = manager
+        val pal = SmartProFeatures.palette(ctx)
         val root = FrameLayout(ctx).apply {
-            setBackgroundColor(Color.parseColor("#090D16"))
+            setBackgroundColor(pal.bgBottom)
         }
         val centerCol = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -145,7 +160,7 @@ object SmartOverlayManager {
         barFill = fill
     }
 
-    private fun startLetters(word: String) {
+    private fun startLetters(word: String, textColor: Int) {
         letterLoop?.let { mainHandler.removeCallbacks(it) }
         val run = object : Runnable {
             override fun run() {
@@ -154,7 +169,7 @@ object SmartOverlayManager {
                 word.forEachIndexed { idx, ch ->
                     val tv = TextView(row.context).apply {
                         text = ch.toString()
-                        setTextColor(Color.parseColor("#F4F6FB"))
+                        setTextColor(textColor)
                         textSize = 26f
                         alpha = 0f
                         translationY = 18f

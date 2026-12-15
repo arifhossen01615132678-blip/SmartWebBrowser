@@ -9,6 +9,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -78,10 +79,9 @@ object SmartVpnHelper {
         val svc = SmartWarpAutoService.instance
         if (svc != null) {
             SmartOverlayManager.showOverlay(svc, "Opening")
-
             handler.postDelayed({
                 if (trackedExternalPkg == pkg) SmartOverlayManager.hideOverlay()
-            }, 3500L)
+            }, 3200L)
         }
         try {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -91,15 +91,32 @@ object SmartVpnHelper {
             SmartOverlayManager.hideOverlay()
         }
     }
+
     fun toggle1111VpnInvisible(
         activity: Activity,
         isBn: Boolean,
         onStatusChanged: () -> Unit
     ) {
+        val li = activity.packageManager.getLaunchIntentForPackage(WARP_PKG)
+        if (li == null) {
+            Toast.makeText(
+                activity,
+                if (isBn) "1.1.1.1 WARP অ্যাপ ইনস্টল নেই। বিল্ট-ইন DoH ব্রাউজার সেটিংসে ব্যবহার করতে পারেন।"
+                else "1.1.1.1 WARP not installed. You can use Built-in DoH in Browser Settings.",
+                Toast.LENGTH_LONG
+            ).show()
+            try {
+                activity.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$WARP_PKG"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (_: Exception) {}
+            return
+        }
         if (!isAccessibilityEnabled(activity)) {
             Toast.makeText(
                 activity,
-                if (isBn) "Accessibility থেকে SmartWeb চালু করুন" else "Enable SmartWeb in Accessibility",
+                if (isBn) "অ্যাক্সেসিবিলিটি থেকে SmartWeb চালু করুন" else "Enable SmartWeb in Accessibility",
                 Toast.LENGTH_SHORT
             ).show()
             try {
@@ -110,7 +127,6 @@ object SmartVpnHelper {
             } catch (_: Exception) {}
             return
         }
-        val li = activity.packageManager.getLaunchIntentForPackage(WARP_PKG) ?: return
         initialVpnState = isVpnActive(activity)
         isAutoTogglePending = true
         warpTapped = false
@@ -118,8 +134,7 @@ object SmartVpnHelper {
         statusCallback = onStatusChanged
 
         SmartWarpAutoService.instance?.let { svc ->
-            SmartOverlayManager.showOverlay(svc, "Connecting")
-
+            SmartOverlayManager.showOverlay(svc, if (initialVpnState) "Disconnecting" else "Connecting")
         }
         li.addFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -136,26 +151,37 @@ object SmartVpnHelper {
     private fun pollVpnChange(ctx: Context) {
         if (!isAutoTogglePending) return
         val changed = isVpnActive(ctx) != initialVpnState
-        val timedOut = System.currentTimeMillis() - pollStartAt > 5200L
+        val timedOut = System.currentTimeMillis() - pollStartAt > 7500L
         if (changed || timedOut) {
             isAutoTogglePending = false
             warpTapped = false
-            SmartWarpAutoService.instance?.let { svc ->
-                SmartOverlayManager.showSuccessful()
-
-            }
-            handler.postDelayed({
-                SmartOverlayManager.hideOverlay()
-                val back = Intent(ctx, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            val svc = SmartWarpAutoService.instance
+            if (svc != null) {
+                if (changed) {
+                    SmartOverlayManager.showSuccessful {
+                        finishVpnReturn(ctx)
+                    }
+                } else {
+                    SmartOverlayManager.showFailed("Timed Out") {
+                        finishVpnReturn(ctx)
+                    }
                 }
-                try { ctx.startActivity(back) } catch (_: Exception) {}
-                statusCallback?.invoke()
-                statusCallback = null
-            }, 420L)
+            } else {
+                finishVpnReturn(ctx)
+            }
         } else {
-            handler.postDelayed({ pollVpnChange(ctx) }, 220L)
+            handler.postDelayed({ pollVpnChange(ctx) }, 240L)
         }
+    }
+
+    private fun finishVpnReturn(ctx: Context) {
+        SmartOverlayManager.hideOverlay()
+        val back = Intent(ctx, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        }
+        try { ctx.startActivity(back) } catch (_: Exception) {}
+        statusCallback?.invoke()
+        statusCallback = null
     }
 }
 
@@ -181,7 +207,7 @@ class SmartWarpAutoService : AccessibilityService() {
                 if (clickOkDialog(rootNode, 0)) return
                 if (!SmartVpnHelper.warpTapped && hasWarpHomeLoaded(rootNode, 0)) {
                     SmartVpnHelper.warpTapped = true
-                    svcHandler.postDelayed({ tapCenterSwitch() }, 420L)
+                    svcHandler.postDelayed({ tapWarpSwitchNode() }, 360L)
                 }
             } finally {
                 @Suppress("DEPRECATION")
@@ -192,7 +218,7 @@ class SmartWarpAutoService : AccessibilityService() {
 
         val tracked = SmartVpnHelper.trackedExternalPkg
         if (tracked.isNotEmpty() && pkg == tracked) {
-            svcHandler.postDelayed({ SmartOverlayManager.hideOverlay() }, 320L)
+            svcHandler.postDelayed({ SmartOverlayManager.hideOverlay() }, 300L)
             return
         }
 
@@ -203,24 +229,32 @@ class SmartWarpAutoService : AccessibilityService() {
             val label = SmartVpnHelper.trackedExternalLabel
             SmartVpnHelper.isClosingExternal = true
             SmartVpnHelper.trackedExternalPkg = ""
-            SmartOverlayManager.showOverlay(this, "Closing")
+            SmartOverlayManager.showOverlay(this, "Returning")
 
             performGlobalAction(GLOBAL_ACTION_RECENTS)
             svcHandler.postDelayed({
-                val x = findCardCenterX(label) ?: (resources.displayMetrics.widthPixels * 0.88f)
-                swipeUpCard(x)
+                val x = findCardCenterX(label)
+                if (x != null) {
+                    swipeUpCard(x)
+                }
                 svcHandler.postDelayed({
+                    if (x == null) {
+                        val back = Intent(this, MainActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                        }
+                        try { startActivity(back) } catch (_: Exception) {}
+                    }
                     SmartOverlayManager.hideOverlay()
                     SmartVpnHelper.isClosingExternal = false
-                }, 420L)
-            }, 520L)
+                }, 380L)
+            }, 460L)
         }
     }
 
     private fun clickOkDialog(node: AccessibilityNodeInfo, depth: Int): Boolean {
         if (depth > 14) return false
         val txt = node.text?.toString()?.trim()?.lowercase().orEmpty()
-        if ((txt == "ok" || txt == "allow") && node.isClickable) {
+        if ((txt == "ok" || txt == "allow" || txt == "accept" || txt == "continue") && node.isClickable) {
             return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
         for (i in 0 until node.childCount) {
@@ -238,8 +272,11 @@ class SmartWarpAutoService : AccessibilityService() {
 
     private fun hasWarpHomeLoaded(node: AccessibilityNodeInfo, depth: Int): Boolean {
         if (depth > 14) return false
+        val cls = node.className?.toString().orEmpty()
         val txt = node.text?.toString()?.trim()?.lowercase().orEmpty()
-        if (txt.contains("disconnected") || txt.contains("connected") || txt.contains("connecting")) {
+        if (cls.contains("Switch") || cls.contains("CompoundButton") ||
+            txt == "disconnected" || txt == "connected"
+        ) {
             return true
         }
         for (i in 0 until node.childCount) {
@@ -253,6 +290,58 @@ class SmartWarpAutoService : AccessibilityService() {
             if (found) return true
         }
         return false
+    }
+
+    private fun tapWarpSwitchNode() {
+        val rootNode = rootInActiveWindow
+        var tapped = false
+        if (rootNode != null) {
+            try {
+                val target = findWarpSwitchNode(rootNode, 0)
+                if (target != null) {
+                    val r = Rect()
+                    target.getBoundsInScreen(r)
+                    if (target.isClickable) {
+                        tapped = target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    }
+                    if (!tapped && !r.isEmpty) {
+                        tapPoint(r.exactCenterX(), r.exactCenterY())
+                        tapped = true
+                    }
+                    @Suppress("DEPRECATION")
+                    target.recycle()
+                }
+            } finally {
+                @Suppress("DEPRECATION")
+                rootNode.recycle()
+            }
+        }
+        if (!tapped) {
+            val dm = resources.displayMetrics
+            tapPoint(dm.widthPixels * 0.5f, dm.heightPixels * 0.44f)
+        }
+    }
+
+    private fun findWarpSwitchNode(node: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
+        if (depth > 14) return null
+        val cls = node.className?.toString().orEmpty()
+        val id = node.viewIdResourceName.orEmpty().lowercase()
+        if (cls.contains("Switch") || cls.contains("CompoundButton") ||
+            (node.isClickable && (id.contains("switch") || id.contains("toggle") || id.contains("connect")))
+        ) {
+            return AccessibilityNodeInfo.obtain(node)
+        }
+        for (i in 0 until node.childCount) {
+            val ch = node.getChild(i) ?: continue
+            val res = try {
+                findWarpSwitchNode(ch, depth + 1)
+            } finally {
+                @Suppress("DEPRECATION")
+                ch.recycle()
+            }
+            if (res != null) return res
+        }
+        return null
     }
 
     private fun findCardCenterX(label: String): Float? {
@@ -286,11 +375,10 @@ class SmartWarpAutoService : AccessibilityService() {
         }
     }
 
-    private fun tapCenterSwitch() {
+    private fun tapPoint(x: Float, y: Float) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
-        val dm = resources.displayMetrics
-        val p = Path().apply { moveTo(dm.widthPixels * 0.5f, dm.heightPixels * 0.44f) }
-        val stroke = GestureDescription.StrokeDescription(p, 0L, 60L)
+        val p = Path().apply { moveTo(x, y) }
+        val stroke = GestureDescription.StrokeDescription(p, 0L, 65L)
         dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
     }
 

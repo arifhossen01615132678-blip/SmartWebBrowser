@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -33,6 +34,7 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
@@ -40,6 +42,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -61,24 +64,47 @@ class MainActivity : AppCompatActivity() {
     }
     private lateinit var root: FrameLayout
     private lateinit var stage: FrameLayout
+    private lateinit var homeHost: FrameLayout
+    private lateinit var webAppHost: FrameLayout
+    private lateinit var browserHost: FrameLayout
+    private lateinit var noteHost: FrameLayout
+    private lateinit var recentsHost: FrameLayout
     private lateinit var dockView: View
     private lateinit var fullscreenBox: FrameLayout
     private lateinit var trackpadBox: LinearLayout
     private lateinit var pointerView: ImageView
 
+    private var homeView: View? = null
+    private var browserChromeView: View? = null
+    private var browserWebHost: FrameLayout? = null
+    private var browserUpdateHeader: ((String, String, Boolean, Boolean, Boolean, Int) -> Unit)? = null
+    private var browserShowVideo: ((DetectedVideo) -> Unit)? = null
+    private var browserOpenMenu: (() -> Unit)? = null
+
+    private var topInsetPx = 0
+    private var navBottomPx = 0
+    private var imeBottomPx = 0
+    private var isDockCurrentlyVisible = true
+
     private data class WebTab(
         val id: String,
-        val name: String,
+        var name: String,
+        var rootUrl: String,
         var url: String,
         val webView: WebView,
+        val isWebApp: Boolean,
+        val isIncognito: Boolean = false,
         var locked: Boolean = false,
         var desktop: Boolean = false,
-        var lastThumb: Bitmap? = null
+        var zoomEnabled: Boolean = false,
+        var lastThumb: Bitmap? = null,
+        var sniffer: SmartVideoSniffer? = null
     )
 
     private val tabs = mutableListOf<WebTab>()
+    private var noteTab: WebTab? = null
     private var activeTabId: String? = null
-    private var currentScreen = "home"
+    private var currentScreen = "home" // home | webapp | browser | note | recents
     private var isUnlocked = false
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingWebPerm: PermissionRequest? = null
@@ -110,44 +136,58 @@ class MainActivity : AppCompatActivity() {
             contentResolver.openInputStream(uri)?.use { inp ->
                 FileOutputStream(out).use { fos -> inp.copyTo(fos) }
             }
-            if (currentScreen == "home") showHome()
+            SmartHomeScreen.refreshHomeState(homeView)
         } catch (_: Exception) {}
     }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SmartProFeatures.init(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        @Suppress("DEPRECATION")
         window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
         window.navigationBarColor = Color.TRANSPARENT
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
 
         val d = resources.displayMetrics.density
-        root = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#090C13"))
-        }
+        root = FrameLayout(this)
         stage = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
-            ).apply { bottomMargin = (64 * d).toInt() }
+            )
         }
-        ViewCompat.setOnApplyWindowInsetsListener(stage) { v, insets ->
-            val top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
-            val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-            val extra = (ime - (64 * d).toInt()).coerceAtLeast(0)
-            v.setPadding(0, top, 0, extra)
-            insets
-        }
-        dockView = SmartDockAndRecents.attachDock(this, root) { act ->
-            handleDockAction(act)
-        }.apply { visibility = View.GONE }
+        homeHost = FrameLayout(this).apply { layoutParams = matchLayout() }
+        webAppHost = FrameLayout(this).apply { layoutParams = matchLayout(); visibility = View.GONE }
+        browserHost = FrameLayout(this).apply { layoutParams = matchLayout(); visibility = View.GONE }
+        noteHost = FrameLayout(this).apply { layoutParams = matchLayout(); visibility = View.GONE }
+        recentsHost = FrameLayout(this).apply { layoutParams = matchLayout(); visibility = View.GONE }
+
+        stage.addView(homeHost)
+        stage.addView(webAppHost)
+        stage.addView(browserHost)
+        stage.addView(noteHost)
+        stage.addView(recentsHost)
+
+        dockView = SmartDockAndRecents.attachDock(
+            activity = this,
+            root = root,
+            onDockVisibilityChanged = { visible ->
+                isDockCurrentlyVisible = visible
+                updateStageInsets()
+            },
+            onAction = { act -> handleDockAction(act) }
+        )
 
         fullscreenBox = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             visibility = View.GONE
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
+            layoutParams = matchLayout()
         }
         trackpadBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -156,11 +196,11 @@ class MainActivity : AppCompatActivity() {
                 (220 * d).toInt(),
                 (225 * d).toInt(),
                 Gravity.BOTTOM or Gravity.END
-            ).apply { bottomMargin = (72 * d).toInt() }
+            ).apply { bottomMargin = (76 * d).toInt() }
         }
         pointerView = ImageView(this).apply {
             visibility = View.GONE
-            layoutParams = FrameLayout.LayoutParams(48, 48)
+            layoutParams = FrameLayout.LayoutParams((24 * d).toInt(), (24 * d).toInt())
         }
 
         root.addView(stage)
@@ -169,114 +209,235 @@ class MainActivity : AppCompatActivity() {
         root.addView(pointerView)
         root.addView(fullscreenBox)
         setContentView(root)
+        applyAppThemeEverywhere()
 
-        WindowCompat.getInsetsController(window, window.decorView).hide(
-            WindowInsetsCompat.Type.navigationBars()
-        )
-        SmartTrackpadOverlay.attachToBox(
-            activity = this,
-            isBn = false,
-            rootContainer = root,
-            trackpadBox = trackpadBox,
-            pointerView = pointerView,
-            getActiveWebView = { tabs.firstOrNull { it.id == activeTabId }?.webView },
-            onDispatchClick = { x, y, _ ->
-                tabs.firstOrNull { it.id == activeTabId }?.webView?.let { wv ->
-                    val now = SystemClock.uptimeMillis()
-                    wv.dispatchTouchEvent(
-                        MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0)
-                    )
-                    wv.dispatchTouchEvent(
-                        MotionEvent.obtain(now, now + 35L, MotionEvent.ACTION_UP, x, y, 0)
-                    )
-                }
-            }
-        )
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            topInsetPx = insets.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()).top
+            navBottomPx = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            imeBottomPx = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            updateStageInsets()
+            insets
+        }
+
+        attachTrackpad()
         setupBack()
         syncPinFromFirebase()
+
+        val launchUrl = intent?.dataString
         showAppOpeningSplash {
-            SmartProFeatures.requireSpecialCodeOnLaunch(this, false) {
+            SmartProFeatures.requireSpecialCodeOnLaunch(this, SmartProFeatures.isBn(this)) {
                 isUnlocked = true
                 window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 pushPinToFirebase(SmartProFeatures.getSpecialCode(this))
                 restoreTabsState()
-                showHome()
+                if (!launchUrl.isNullOrBlank() && (launchUrl.startsWith("http://") || launchUrl.startsWith("https://"))) {
+                    openBuiltInBrowser(launchUrl, newTab = false, isIncognito = false)
+                } else {
+                    val lastScreen = prefs.getString("last_screen", "home") ?: "home"
+                    val lastId = prefs.getString("last_active_tab_id", "") ?: ""
+                    val restored = tabs.firstOrNull { it.id == lastId }
+                    if (restored != null && (lastScreen == "webapp" || lastScreen == "browser")) {
+                        showTab(restored)
+                    } else {
+                        showHome()
+                    }
+                }
             }
         }
-} // end onCreate
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val u = intent.dataString
+        if (isUnlocked && !u.isNullOrBlank() && (u.startsWith("http://") || u.startsWith("https://"))) {
+            openBuiltInBrowser(u, newTab = true, isIncognito = false)
+        }
+    }
+
+    private fun matchLayout(): FrameLayout.LayoutParams =
+        FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+
+    private fun updateStageInsets() {
+        val d = resources.displayMetrics.density
+        val showDock = currentScreen != "recents" && isDockCurrentlyVisible
+        val dockClear = if (showDock) SmartDockAndRecents.estimatedDockClearancePx(this) else 0
+        val dockLP = dockView.layoutParams as? FrameLayout.LayoutParams
+        if (dockLP != null && dockLP.bottomMargin != (4 * d).toInt() + navBottomPx) {
+            dockLP.bottomMargin = (4 * d).toInt() + navBottomPx
+            dockView.layoutParams = dockLP
+        }
+        val activeBottom = if (imeBottomPx > 0) imeBottomPx else (navBottomPx + dockClear)
+        stage.setPadding(0, topInsetPx, 0, activeBottom)
+    }
+
+    private fun attachTrackpad() {
+        SmartTrackpadOverlay.attachToBox(
+            activity = this,
+            isBn = SmartProFeatures.isBn(this),
+            rootContainer = root,
+            trackpadBox = trackpadBox,
+            pointerView = pointerView,
+            getActiveWebView = { getCurrentlyVisibleWebView() },
+            onDispatchClick = { screenX, screenY, isRightClick ->
+                val wv = getCurrentlyVisibleWebView() ?: return@attachToBox
+                val loc = IntArray(2)
+                wv.getLocationOnScreen(loc)
+                val rx = (screenX - loc[0]).coerceIn(0f, wv.width.toFloat().coerceAtLeast(1f))
+                val ry = (screenY - loc[1]).coerceIn(0f, wv.height.toFloat().coerceAtLeast(1f))
+                if (isRightClick) {
+                    val cssX = (rx / resources.displayMetrics.density).toInt()
+                    val cssY = (ry / resources.displayMetrics.density).toInt()
+                    val js = "(function(){var el=document.elementFromPoint($cssX,$cssY);" +
+                        "if(el){el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:$cssX,clientY:$cssY,button:2}));}})();"
+                    wv.evaluateJavascript(js, null)
+                } else {
+                    val now = SystemClock.uptimeMillis()
+                    wv.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, rx, ry, 0))
+                    wv.dispatchTouchEvent(MotionEvent.obtain(now, now + 35L, MotionEvent.ACTION_UP, rx, ry, 0))
+                }
+            }
+        )
+    }
+
+    private fun getCurrentlyVisibleWebView(): WebView? {
+        return when (currentScreen) {
+            "note" -> noteTab?.webView
+            "webapp", "browser" -> tabs.firstOrNull { it.id == activeTabId }?.webView
+            else -> null
+        }
+    }
 
     override fun onResume() {
         super.onResume()
-        if (isUnlocked && currentScreen == "home") showHome()
+        if (isUnlocked && currentScreen == "home") {
+            SmartHomeScreen.refreshHomeState(homeView)
+        }
     }
 
     override fun onPause() {
         super.onPause()
         CookieManager.getInstance().flush()
+        snapshotActiveTab()
+        persistTabsState()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        snapshotActiveTab()
         persistTabsState()
     }
 
     override fun onDestroy() {
+        if (SmartProFeatures.isClearOnExit) {
+            SmartProFeatures.clearHistory(this)
+            tabs.filter { !it.isWebApp }.forEach { it.webView.clearCache(true) }
+        }
         tabs.forEach { it.webView.destroy() }
         tabs.clear()
+        noteTab?.webView?.destroy()
+        noteTab = null
         super.onDestroy()
     }
+
+    private fun thumbFile(id: String): File {
+        val dir = File(cacheDir, "tab_thumbs")
+        if (!dir.exists()) dir.mkdirs()
+        return File(dir, "$id.jpg")
+    }
+
     private fun snapshotActiveTab() {
         val cur = tabs.firstOrNull { it.id == activeTabId } ?: return
-        captureThumb(cur.webView)?.let { cur.lastThumb = it }
+        val bmp = captureThumb(cur.webView) ?: return
+        cur.lastThumb = bmp
+        if (!cur.isIncognito) {
+            try {
+                FileOutputStream(thumbFile(cur.id)).use { fos ->
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 72, fos)
+                }
+            } catch (_: Exception) {}
+        }
     }
 
     private fun persistTabsState() {
         val arr = JSONArray()
-        tabs.filter { it.id != "smart_note_tab" }.forEach { t ->
+        tabs.filter { !it.isIncognito }.forEach { t ->
             arr.put(
                 JSONObject()
                     .put("id", t.id)
                     .put("name", t.name)
+                    .put("rootUrl", t.rootUrl)
                     .put("url", t.url)
+                    .put("isWebApp", t.isWebApp)
                     .put("locked", t.locked)
                     .put("desktop", t.desktop)
+                    .put("zoom", t.zoomEnabled)
             )
         }
-        prefs.edit().putString("saved_tabs_v1", arr.toString()).apply()
+        prefs.edit()
+            .putString("saved_tabs_v2", arr.toString())
+            .putString("last_screen", currentScreen)
+            .putString("last_active_tab_id", activeTabId ?: "")
+            .commit()
     }
 
     private fun restoreTabsState() {
         if (tabs.isNotEmpty()) return
         try {
-            val arr = JSONArray(prefs.getString("saved_tabs_v1", "[]") ?: "[]")
+            val raw = prefs.getString("saved_tabs_v2", null) ?: prefs.getString("saved_tabs_v1", "[]")
+            val arr = JSONArray(raw ?: "[]")
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 val url = o.optString("url")
                 if (url.isBlank()) continue
+                val id = o.optString("id", UUID.randomUUID().toString())
+                val rootUrl = o.optString("rootUrl", url).ifBlank { url }
+                val isWebApp = o.optBoolean("isWebApp", true)
                 val desk = o.optBoolean("desktop", false)
-                val wv = createWebAppView(desk)
-                tabs.add(
-                    WebTab(
-                        id = o.optString("id", UUID.randomUUID().toString()),
-                        name = o.optString("name", "WebApp"),
-                        url = url,
-                        webView = wv,
-                        locked = o.optBoolean("locked", false),
-                        desktop = desk
-                    )
+                val zoom = o.optBoolean("zoom", !isWebApp)
+                val tab = createManagedTab(
+                    id = id,
+                    name = o.optString("name", if (isWebApp) "WebApp" else "Browser"),
+                    rootUrl = rootUrl,
+                    url = url,
+                    isWebApp = isWebApp,
+                    isIncognito = false,
+                    locked = o.optBoolean("locked", false),
+                    desktop = desk,
+                    zoomEnabled = zoom,
+                    loadImmediately = false
                 )
+                val tf = thumbFile(id)
+                if (tf.exists()) {
+                    tab.lastThumb = BitmapFactory.decodeFile(tf.absolutePath)
+                }
+                tabs.add(tab)
             }
         } catch (_: Exception) {}
+    }
+
+    private fun showOnlyHost(target: FrameLayout) {
+        homeHost.visibility = if (target == homeHost) View.VISIBLE else View.GONE
+        webAppHost.visibility = if (target == webAppHost) View.VISIBLE else View.GONE
+        browserHost.visibility = if (target == browserHost) View.VISIBLE else View.GONE
+        noteHost.visibility = if (target == noteHost) View.VISIBLE else View.GONE
+        recentsHost.visibility = if (target == recentsHost) View.VISIBLE else View.GONE
     }
 
     private fun showHome() {
         snapshotActiveTab()
         currentScreen = "home"
         activeTabId = null
-        dockView.visibility = View.VISIBLE
-        stage.removeAllViews()
-        stage.addView(
-            SmartHomeScreen.buildHomeView(
+        SmartTrackpadOverlay.hideAll(trackpadBox, pointerView)
+        if (homeView == null) {
+            homeView = SmartHomeScreen.buildHomeView(
                 activity = this,
-                onOpenBrowser = { url -> openExternalBrowser(url) },
+                onOpenBrowser = { url -> handleBrowserLaunch(url) },
                 onOpenWebApp = { url, label -> openWebAppTab(url, label) },
-                onToggleVpn = { cb -> SmartVpnHelper.toggle1111VpnInvisible(this, false) { runOnUiThread(cb) } },
+                onToggleVpn = { cb ->
+                    SmartVpnHelper.toggle1111VpnInvisible(this, SmartProFeatures.isBn(this)) {
+                        runOnUiThread(cb)
+                    }
+                },
                 onLaunchApp = { pkg, name ->
                     packageManager.getLaunchIntentForPackage(pkg)?.let { li ->
                         SmartVpnHelper.launchExternalWithOverlay(this, pkg, name, li)
@@ -284,74 +445,298 @@ class MainActivity : AppCompatActivity() {
                 },
                 onPickWallpaper = { wallPicker.launch("image/*") }
             )
-        )
+            homeHost.removeAllViews()
+            homeHost.addView(homeView)
+        } else {
+            SmartHomeScreen.refreshHomeState(homeView)
+        }
+        showOnlyHost(homeHost)
+        SmartDockAndRecents.syncDockVisibility(this, true)
+        updateStageInsets()
     }
 
-    private fun openExternalBrowser(url: String) {
-        val pkg = prefs.getString("selected_browser_pkg", "").orEmpty()
+    private fun handleBrowserLaunch(url: String) {
+        val pkg = prefs.getString("selected_browser_pkg", "__builtin__").orEmpty()
+        if (pkg.isEmpty() || pkg == "__builtin__") {
+            openBuiltInBrowser(url, newTab = false, isIncognito = false)
+            return
+        }
         val nm = prefs.getString("selected_browser_name", "Browser").orEmpty()
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
         try {
-            if (pkg.isNotEmpty()) {
-                intent.setPackage(pkg)
-                if (intent.resolveActivity(packageManager) != null) {
-                    SmartVpnHelper.launchExternalWithOverlay(this, pkg, nm, intent)
-                    return
-                }
-                intent.setPackage(null)
-            }
-            val ri = packageManager.resolveActivity(intent, 0)
-            if (ri != null) {
-                val rPkg = ri.activityInfo.packageName
-                val rName = ri.loadLabel(packageManager).toString()
-                intent.setPackage(rPkg)
-                SmartVpnHelper.launchExternalWithOverlay(this, rPkg, rName, intent)
+            intent.setPackage(pkg)
+            if (intent.resolveActivity(packageManager) != null) {
+                SmartVpnHelper.launchExternalWithOverlay(this, pkg, nm, intent)
+                return
             }
         } catch (_: Exception) {}
+        openBuiltInBrowser(url, newTab = false, isIncognito = false)
     }
 
+    private fun ensureBuiltInBrowserChrome() {
+        if (browserChromeView != null && browserWebHost != null) return
+        val callbacks = SmartBuiltInBrowser.BrowserChromeCallbacks(
+            onNavigate = { raw ->
+                val targetUrl = SmartProFeatures.resolveQueryOrUrl(this, raw)
+                val active = tabs.firstOrNull { it.id == activeTabId && !it.isWebApp }
+                if (active != null && targetUrl.isNotEmpty()) {
+                    active.url = targetUrl
+                    active.webView.loadUrl(targetUrl)
+                }
+            },
+            onBack = {
+                val active = tabs.firstOrNull { it.id == activeTabId && !it.isWebApp }
+                if (active != null && active.webView.canGoBack()) active.webView.goBack()
+            },
+            onForward = {
+                val active = tabs.firstOrNull { it.id == activeTabId && !it.isWebApp }
+                if (active != null && active.webView.canGoForward()) active.webView.goForward()
+            },
+            onReload = {
+                tabs.firstOrNull { it.id == activeTabId && !it.isWebApp }?.webView?.reload()
+            },
+            onOpenTabs = { showRecents() },
+            onNewTab = { incog ->
+                val engineHome = SmartProFeatures.searchEngines
+                    .getOrElse(SmartProFeatures.currentSearchEngine) { SmartProFeatures.searchEngines[0] }
+                    .third.substringBefore("?").removeSuffix("search")
+                openBuiltInBrowser(engineHome, newTab = true, isIncognito = incog)
+            },
+            onToggleDesktop = {
+                tabs.firstOrNull { it.id == activeTabId && !it.isWebApp }?.let { t ->
+                    t.desktop = !t.desktop
+                    applyWebViewMode(t.webView, t.desktop, isWebApp = false)
+                    t.webView.reload()
+                    persistTabsState()
+                }
+            },
+            onToggleTrackpad = { toggleTrackpadVisibility() },
+            onClearSiteData = {
+                tabs.firstOrNull { it.id == activeTabId && !it.isWebApp }?.let { t ->
+                    clearSiteDataForTab(t)
+                }
+            },
+            onPickExternalBrowser = { openBrowserPickerFromOutside() },
+            onSettingsChanged = { onBrowserSettingsUpdated() },
+            onShareUrl = { url ->
+                if (url.isNotBlank()) {
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, url)
+                    }
+                    startActivity(Intent.createChooser(share, "Share link"))
+                }
+            },
+            getCurrentTabInfo = {
+                val t = tabs.firstOrNull { it.id == activeTabId && !it.isWebApp }
+                Triple(t?.url.orEmpty(), t?.name.orEmpty(), t?.isIncognito ?: false)
+            },
+            getCurrentWebView = {
+                tabs.firstOrNull { it.id == activeTabId && !it.isWebApp }?.webView
+            },
+            getTabCount = {
+                tabs.count { !it.isWebApp }.coerceAtLeast(1)
+            }
+        )
+        browserChromeView = SmartBuiltInBrowser.buildBrowserContainer(this, callbacks) { wHost, updHdr, showVid, openMenu ->
+            browserWebHost = wHost
+            browserUpdateHeader = updHdr
+            browserShowVideo = showVid
+            browserOpenMenu = openMenu
+        }
+        browserHost.removeAllViews()
+        browserHost.addView(browserChromeView)
+    }
+
+    private fun onBrowserSettingsUpdated() {
+        tabs.filter { !it.isWebApp }.forEach { t ->
+            applyWebViewMode(t.webView, SmartProFeatures.isDesktopMode || t.desktop, isWebApp = false)
+            SmartProFeatures.injectSmartWebScripts(t.webView, isWebApp = false, isDesktop = SmartProFeatures.isDesktopMode || t.desktop, lastCopied = "")
+        }
+        // Rebuild browser chrome in case bar position (top/bottom) or theme changed
+        val currentBrowserTabs = tabs.filter { !it.isWebApp }.map { it.webView }
+        currentBrowserTabs.forEach { wv -> (wv.parent as? ViewGroup)?.removeView(wv) }
+        browserChromeView = null
+        browserWebHost = null
+        ensureBuiltInBrowserChrome()
+        currentBrowserTabs.forEach { wv -> browserWebHost?.addView(wv) }
+        val active = tabs.firstOrNull { it.id == activeTabId && !it.isWebApp }
+        if (active != null) {
+            currentBrowserTabs.forEach { it.visibility = if (it == active.webView) View.VISIBLE else View.GONE }
+            syncBrowserHeader(active, 100)
+        }
+        persistTabsState()
+    }
+
+    private fun syncBrowserHeader(tab: WebTab, progress: Int) {
+        if (tab.isWebApp) return
+        browserUpdateHeader?.invoke(
+            tab.url,
+            tab.name,
+            tab.isIncognito,
+            tab.webView.canGoBack(),
+            tab.webView.canGoForward(),
+            progress
+        )
+    }
+
+    private fun openBuiltInBrowser(url: String, newTab: Boolean, isIncognito: Boolean) {
+        ensureBuiltInBrowserChrome()
+        val existing = if (!newTab && !isIncognito) {
+            tabs.lastOrNull { !it.isWebApp && !it.isIncognito }
+        } else null
+        if (existing != null) {
+            existing.url = url
+            existing.webView.loadUrl(url)
+            showTab(existing)
+            return
+        }
+        val title = Uri.parse(url).host ?: "Browser"
+        val tab = createManagedTab(
+            id = UUID.randomUUID().toString(),
+            name = title,
+            rootUrl = url,
+            url = url,
+            isWebApp = false,
+            isIncognito = isIncognito,
+            locked = false,
+            desktop = SmartProFeatures.isDesktopMode,
+            zoomEnabled = true,
+            loadImmediately = true
+        )
+        tabs.add(tab)
+        persistTabsState()
+        showTab(tab)
+    }
+
+    private fun normalizedRootHost(rawUrl: String): String {
+        val h = try { Uri.parse(rawUrl).host.orEmpty().lowercase() } catch (_: Exception) { "" }
+        return h.removePrefix("www.").removePrefix("m.")
+    }
 
     private fun openWebAppTab(url: String, label: String) {
-        val existing = tabs.firstOrNull { it.url == url }
+        val targetHost = normalizedRootHost(url)
+        val existing = tabs.firstOrNull {
+            it.isWebApp && (it.rootUrl.equals(url, true) ||
+                (targetHost.isNotEmpty() && normalizedRootHost(it.rootUrl) == targetHost))
+        }
         if (existing != null) {
             showTab(existing)
             return
         }
-        val title = label.ifBlank { Uri.parse(url).host ?: "WebApp" }
-        val wv = createWebAppView(false)
-        val tab = WebTab(UUID.randomUUID().toString(), title, url, wv)
+        val title = label.ifBlank { Uri.parse(url).host?.removePrefix("www.") ?: "WebApp" }
+        val tab = createManagedTab(
+            id = UUID.randomUUID().toString(),
+            name = title,
+            rootUrl = url,
+            url = url,
+            isWebApp = true,
+            isIncognito = false,
+            locked = false,
+            desktop = false,
+            zoomEnabled = false,
+            loadImmediately = true
+        )
         tabs.add(tab)
         persistTabsState()
         showTab(tab)
-        wv.loadUrl(url)
+    }
+
+    private fun createManagedTab(
+        id: String,
+        name: String,
+        rootUrl: String,
+        url: String,
+        isWebApp: Boolean,
+        isIncognito: Boolean,
+        locked: Boolean,
+        desktop: Boolean,
+        zoomEnabled: Boolean,
+        loadImmediately: Boolean
+    ): WebTab {
+        lateinit var tabRef: WebTab
+        val wv = createConfiguredWebView(
+            isWebApp = isWebApp,
+            isIncognito = isIncognito,
+            desktop = desktop,
+            zoomEnabled = zoomEnabled,
+            getTab = { tabRef }
+        )
+        var sniffer: SmartVideoSniffer? = null
+        if (!isWebApp) {
+            sniffer = SmartVideoSniffer(wv) { vid ->
+                if (activeTabId == tabRef.id) {
+                    browserShowVideo?.invoke(vid)
+                }
+            }.also { it.attachToWebView() }
+        }
+        tabRef = WebTab(
+            id = id,
+            name = name,
+            rootUrl = rootUrl,
+            url = url,
+            webView = wv,
+            isWebApp = isWebApp,
+            isIncognito = isIncognito,
+            locked = locked,
+            desktop = desktop,
+            zoomEnabled = zoomEnabled,
+            sniffer = sniffer
+        )
+        if (isWebApp) {
+            webAppHost.addView(wv)
+        } else {
+            ensureBuiltInBrowserChrome()
+            browserWebHost?.addView(wv)
+        }
+        if (loadImmediately) wv.loadUrl(url)
+        return tabRef
     }
 
     private fun showTab(tab: WebTab) {
         snapshotActiveTab()
-        currentScreen = "tab"
         activeTabId = tab.id
-        dockView.visibility = View.VISIBLE
-        stage.removeAllViews()
-        stage.addView(tab.webView)
+        if (tab.isWebApp) {
+            currentScreen = "webapp"
+            for (i in 0 until webAppHost.childCount) {
+                val v = webAppHost.getChildAt(i)
+                v.visibility = if (v == tab.webView) View.VISIBLE else View.GONE
+            }
+            showOnlyHost(webAppHost)
+        } else {
+            ensureBuiltInBrowserChrome()
+            currentScreen = "browser"
+            val wh = browserWebHost
+            if (wh != null) {
+                for (i in 0 until wh.childCount) {
+                    val v = wh.getChildAt(i)
+                    v.visibility = if (v == tab.webView) View.VISIBLE else View.GONE
+                }
+            }
+            showOnlyHost(browserHost)
+            syncBrowserHeader(tab, 100)
+        }
         if (tab.webView.url.isNullOrEmpty()) tab.webView.loadUrl(tab.url)
+        SmartDockAndRecents.syncDockVisibility(this, true)
+        updateStageInsets()
     }
 
     private fun showRecents() {
         snapshotActiveTab()
         currentScreen = "recents"
-        activeTabId = null
-        dockView.visibility = View.VISIBLE
+        SmartTrackpadOverlay.hideAll(trackpadBox, pointerView)
         val entries = tabs.map { t ->
             SmartDockAndRecents.RecentEntry(
                 id = t.id,
                 name = t.name,
                 url = t.url,
                 locked = t.locked,
+                isWebApp = t.isWebApp,
                 thumb = captureThumb(t.webView) ?: t.lastThumb
             )
         }
-        stage.removeAllViews()
-        stage.addView(
+        recentsHost.removeAllViews()
+        recentsHost.addView(
             SmartDockAndRecents.buildRecentsView(
                 activity = this,
                 entries = entries,
@@ -363,60 +748,83 @@ class MainActivity : AppCompatActivity() {
                 onCloseOne = { id ->
                     tabs.firstOrNull { it.id == id }?.webView?.destroy()
                     tabs.removeAll { it.id == id }
+                    thumbFile(id).delete()
                     persistTabsState()
                 },
                 onClearUnlocked = {
-                    tabs.filter { !it.locked }.forEach { it.webView.destroy() }
+                    tabs.filter { !it.locked }.forEach {
+                        it.webView.destroy()
+                        thumbFile(it.id).delete()
+                    }
                     tabs.removeAll { !it.locked }
                     persistTabsState()
                     if (tabs.isEmpty()) showHome() else showRecents()
                 }
             )
         )
+        showOnlyHost(recentsHost)
+        SmartDockAndRecents.syncDockVisibility(this, false)
+        updateStageInsets()
     }
+
     private fun showWebAppMenu(tab: WebTab) {
+        val isBn = SmartProFeatures.isBn(this)
+        val trackOn = trackpadBox.visibility == View.VISIBLE
         val opts = listOf(
-            "Reload / Refresh",
-            "Change Link",
-            if (tab.desktop) "Switch to Mobile View" else "Switch to Desktop View",
-            "Clear Cookies & Cache",
-            "Close Current WebApp"
+            if (isBn) "রিলোড / রিফ্রেশ" else "Reload / Refresh",
+            if (isBn) "লিংক পরিবর্তন করুন" else "Change Start Link",
+            if (tab.desktop) (if (isBn) "মোবাইল ভিউ চালু করুন" else "Switch to Mobile View")
+            else (if (isBn) "ডেস্কটপ ভিউ চালু করুন" else "Switch to Desktop View"),
+            if (tab.zoomEnabled) (if (isBn) "পিঞ্চ জুম: চালু" else "Pinch Zoom: ON")
+            else (if (isBn) "পিঞ্চ জুম: বন্ধ" else "Pinch Zoom: OFF"),
+            if (isBn) "বিল্ট-ইন ব্রাউজারে খুলুন" else "Open in Built-in Browser",
+            if (trackOn) (if (isBn) "মাউস / ট্র্যাকপ্যাড: চালু" else "Mouse / Trackpad: ON")
+            else (if (isBn) "মাউস / ট্র্যাকপ্যাড: বন্ধ" else "Mouse / Trackpad: OFF"),
+            if (isBn) "এই অ্যাপের ডেটা ক্লিয়ার" else "Clear This App's Data",
+            if (isBn) "ওয়েবঅ্যাপ বন্ধ করুন" else "Close WebApp"
         )
         SmartProFeatures.showDarkOptionSheet(this, tab.name, opts, -1) { idx ->
             when (idx) {
                 0 -> tab.webView.reload()
                 1 -> {
-                    val et = EditText(this).apply { setText(tab.url); isSingleLine = true }
+                    val et = EditText(this).apply { setText(tab.rootUrl); isSingleLine = true }
                     AlertDialog.Builder(this)
-                        .setTitle("Change Link")
+                        .setTitle(if (isBn) "লিংক পরিবর্তন" else "Change Start Link")
                         .setView(et)
                         .setPositiveButton("Go") { _, _ ->
-                            val raw = et.text.toString().trim()
-                            if (raw.isNotEmpty()) {
-                                val next = if (raw.startsWith("http", true)) raw else "https://$raw"
+                            val next = SmartProFeatures.resolveQueryOrUrl(this, et.text.toString())
+                            if (next.isNotEmpty()) {
+                                tab.rootUrl = next
                                 tab.url = next
                                 persistTabsState()
                                 tab.webView.loadUrl(next)
                             }
                         }
-                        .setNegativeButton("Cancel", null)
+                        .setNegativeButton(if (isBn) "বাতিল" else "Cancel", null)
                         .show()
                 }
                 2 -> {
                     tab.desktop = !tab.desktop
-                    applyWebViewMode(tab.webView, tab.desktop)
+                    applyWebViewMode(tab.webView, tab.desktop, isWebApp = true, zoomEnabled = tab.zoomEnabled)
                     persistTabsState()
                     tab.webView.reload()
                 }
                 3 -> {
-                    CookieManager.getInstance().removeAllCookies(null)
-                    CookieManager.getInstance().flush()
-                    tab.webView.clearCache(true)
-                    tab.webView.reload()
+                    tab.zoomEnabled = !tab.zoomEnabled
+                    applyWebViewMode(tab.webView, tab.desktop, isWebApp = true, zoomEnabled = tab.zoomEnabled)
+                    persistTabsState()
+                    SmartProFeatures.injectSmartWebScripts(tab.webView, true, tab.desktop, "", tab.zoomEnabled)
                 }
                 4 -> {
+                    val curUrl = tab.url
+                    openBuiltInBrowser(curUrl, newTab = true, isIncognito = false)
+                }
+                5 -> toggleTrackpadVisibility()
+                6 -> clearSiteDataForTab(tab)
+                7 -> {
                     tab.webView.destroy()
                     tabs.removeAll { it.id == tab.id }
+                    thumbFile(tab.id).delete()
                     persistTabsState()
                     showHome()
                 }
@@ -424,104 +832,193 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun clearSiteDataForTab(tab: WebTab) {
+        val origin = try {
+            val u = Uri.parse(tab.url)
+            "${u.scheme ?: "https"}://${u.host ?: ""}"
+        } catch (_: Exception) { "" }
+        if (origin.length > 8) {
+            WebStorage.getInstance().deleteOrigin(origin)
+        }
+        val host = try { Uri.parse(tab.url).host.orEmpty() } catch (_: Exception) { "" }
+        if (host.isNotEmpty()) {
+            val cm = CookieManager.getInstance()
+            val rawCookies = cm.getCookie(tab.url).orEmpty()
+            rawCookies.split(";").forEach { kv ->
+                val cookieName = kv.substringBefore("=").trim()
+                if (cookieName.isNotEmpty()) {
+                    cm.setCookie(tab.url, "$cookieName=; Max-Age=0; path=/")
+                }
+            }
+            cm.flush()
+        }
+        tab.webView.clearCache(true)
+        tab.webView.reload()
+        Toast.makeText(
+            this,
+            if (SmartProFeatures.isBn(this)) "এই সাইটের ডেটা ক্লিয়ার হয়েছে" else "Site data cleared",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    private fun toggleTrackpadVisibility() {
+        if (trackpadBox.visibility == View.VISIBLE) {
+            SmartTrackpadOverlay.hideAll(trackpadBox, pointerView)
+        } else {
+            SmartTrackpadOverlay.showActivePadMode(root, trackpadBox, pointerView)
+        }
+    }
+
     private fun handleDockAction(action: String) {
         when (action) {
             "home" -> showHome()
             "recents" -> showRecents()
-            "note" -> {
-                val noteTab = tabs.firstOrNull { it.id == "smart_note_tab" }
-                if (noteTab != null) {
-                    showTab(noteTab)
-                } else {
-                    val wv = createWebAppView(false).apply {
-                        addJavascriptInterface(object {
-                            @JavascriptInterface
-                            fun onTextCopied(txt: String) {
-                                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("SmartNote", txt))
-                            }
-
-                            @JavascriptInterface
-                            fun getClipboardText(): String {
-                                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                return cm.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
-                            }
-                        }, "AndroidNoteBridge")
-                    }
-                    val tab = WebTab("smart_note_tab", "Smart Note", "file:///android_asset/smart_note.html", wv)
-                    tabs.add(tab)
-                    showTab(tab)
-                    wv.loadUrl(tab.url)
-                }
-            }
+            "note" -> openSmartNote()
             "menu" -> {
-                val curTab = tabs.firstOrNull { it.id == activeTabId && it.id != "smart_note_tab" }
-                if (curTab != null && trackpadBox.visibility == View.VISIBLE) {
-                    trackpadBox.visibility = View.GONE
-                    pointerView.visibility = View.GONE
-                    showWebAppMenu(curTab)
-                } else if (trackpadBox.visibility != View.VISIBLE) {
-                    SmartTrackpadOverlay.showActivePadMode(root, trackpadBox, pointerView)
-                } else {
-                    trackpadBox.visibility = View.GONE
-                    pointerView.visibility = View.GONE
+                when (currentScreen) {
+                    "webapp" -> tabs.firstOrNull { it.id == activeTabId && it.isWebApp }?.let { showWebAppMenu(it) }
+                    "browser" -> browserOpenMenu?.invoke()
+                    else -> SmartProFeatures.showGlobalHomeSettings(
+                        this,
+                        SmartProFeatures.isBn(this),
+                        onPickWallpaper = { wallPicker.launch("image/*") },
+                        onChanged = { applyAppThemeEverywhere() }
+                    )
                 }
             }
         }
     }
-    private fun applyWebViewMode(wv: WebView, desktop: Boolean) {
-        wv.settings.useWideViewPort = desktop
-        wv.settings.loadWithOverviewMode = desktop
-        wv.settings.userAgentString = if (desktop) {
-            SmartProFeatures.WINDOWS_11_UA
-        } else {
-            WebSettings.getDefaultUserAgent(this)
-                .replace("; wv", "")
-                .replace("Version/4.0 ", "")
+
+    private fun openSmartNote() {
+        snapshotActiveTab()
+        currentScreen = "note"
+        activeTabId = null
+        SmartTrackpadOverlay.hideAll(trackpadBox, pointerView)
+        if (noteTab == null) {
+            lateinit var ref: WebTab
+            val wv = createConfiguredWebView(
+                isWebApp = true,
+                isIncognito = false,
+                desktop = false,
+                zoomEnabled = false,
+                getTab = { ref }
+            ).apply {
+                addJavascriptInterface(object {
+                    @JavascriptInterface
+                    fun onTextCopied(txt: String) {
+                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("SmartNote", txt))
+                    }
+
+                    @JavascriptInterface
+                    fun getClipboardText(): String {
+                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        return cm.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+                    }
+                }, "AndroidNoteBridge")
+            }
+            ref = WebTab(
+                id = "smart_note_tab",
+                name = "Smart Note",
+                rootUrl = "file:///android_asset/smart_note.html",
+                url = "file:///android_asset/smart_note.html",
+                webView = wv,
+                isWebApp = true
+            )
+            noteTab = ref
+            noteHost.removeAllViews()
+            noteHost.addView(wv)
+            wv.loadUrl(ref.url)
+        }
+        showOnlyHost(noteHost)
+        SmartDockAndRecents.syncDockVisibility(this, true)
+        updateStageInsets()
+    }
+
+    private fun applyWebViewMode(
+        wv: WebView,
+        desktop: Boolean,
+        isWebApp: Boolean,
+        zoomEnabled: Boolean = !isWebApp
+    ) {
+        wv.isVerticalScrollBarEnabled = !isWebApp
+        wv.isHorizontalScrollBarEnabled = !isWebApp
+        wv.settings.apply {
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            javaScriptEnabled = if (isWebApp) true else SmartProFeatures.isJsEnabled
+            textZoom = if (isWebApp) 100 else SmartProFeatures.textZoom
+            setSupportZoom(if (isWebApp) zoomEnabled else true)
+            builtInZoomControls = if (isWebApp) zoomEnabled else true
+            displayZoomControls = false
+            setSupportMultipleWindows(if (isWebApp) true else !SmartProFeatures.isBlockPopups)
+            userAgentString = if (desktop) {
+                SmartProFeatures.WINDOWS_11_UA
+            } else {
+                WebSettings.getDefaultUserAgent(this@MainActivity)
+                    .replace("; wv", "")
+                    .replace("Version/4.0 ", "")
+            }
         }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun createWebAppView(desktop: Boolean): WebView = WebView(this).apply {
-        layoutParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        )
+    private fun createConfiguredWebView(
+        isWebApp: Boolean,
+        isIncognito: Boolean,
+        desktop: Boolean,
+        zoomEnabled: Boolean,
+        getTab: () -> WebTab
+    ): WebView = WebView(this).apply {
+        layoutParams = matchLayout()
         overScrollMode = View.OVER_SCROLL_NEVER
         settings.apply {
-            javaScriptEnabled = true
             domStorageEnabled = true
-            databaseEnabled = true
-            textZoom = 100
+            databaseEnabled = !isIncognito
             mediaPlaybackRequiresUserGesture = false
-            setSupportMultipleWindows(true)
-            setSupportZoom(true)
-            builtInZoomControls = true
-            displayZoomControls = false
             allowFileAccess = true
             allowContentAccess = true
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            if (isIncognito) {
+                cacheMode = WebSettings.LOAD_NO_CACHE
+            }
         }
-        applyWebViewMode(this, desktop)
-        CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+        applyWebViewMode(this, desktop, isWebApp, zoomEnabled)
+        val cm = CookieManager.getInstance()
+        cm.setAcceptCookie(!isIncognito)
+        cm.setAcceptThirdPartyCookies(this, !isIncognito)
+
         setDownloadListener { url, _, cd, mime, _ ->
-            SmartDownloadManager.startInAppDownload(this@MainActivity, false, url, cd, mime)
+            SmartDownloadManager.startInAppDownload(this@MainActivity, SmartProFeatures.isBn(this@MainActivity), url, cd, mime)
         }
+
         webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                val tab = getTab()
+                if (!tab.isWebApp && activeTabId == tab.id) {
+                    syncBrowserHeader(tab, newProgress)
+                }
+            }
+
+            override fun onReceivedTitle(view: WebView?, title: String?) {
+                val clean = title?.trim().orEmpty()
+                if (clean.isNotEmpty() && !clean.startsWith("http")) {
+                    val tab = getTab()
+                    if (!tab.isWebApp) tab.name = clean
+                }
+            }
+
             override fun onCreateWindow(
                 view: WebView?,
                 isDialog: Boolean,
                 isUserGesture: Boolean,
                 resultMsg: Message?
             ): Boolean {
+                if (!isWebApp && SmartProFeatures.isBlockPopups) return false
                 val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
                 val temp = WebView(this@MainActivity).apply {
                     webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(
-                            v: WebView?,
-                            req: WebResourceRequest?
-                        ): Boolean {
+                        override fun shouldOverrideUrlLoading(v: WebView?, req: WebResourceRequest?): Boolean {
                             val target = req?.url?.toString()
                             if (!target.isNullOrBlank()) view?.loadUrl(target)
                             v?.destroy()
@@ -533,7 +1030,6 @@ class MainActivity : AppCompatActivity() {
                 resultMsg.sendToTarget()
                 return true
             }
-
 
             override fun onShowFileChooser(
                 webView: WebView?,
@@ -559,9 +1055,8 @@ class MainActivity : AppCompatActivity() {
                             ContextCompat.checkSelfPermission(this@MainActivity, it) !=
                                 PackageManager.PERMISSION_GRANTED
                         }
-                    if (need.isEmpty()) {
-                        req.grant(req.resources)
-                    } else {
+                    if (need.isEmpty()) req.grant(req.resources)
+                    else {
                         pendingWebPerm = req
                         mediaPermLauncher.launch(need.toTypedArray())
                     }
@@ -585,14 +1080,12 @@ class MainActivity : AppCompatActivity() {
                 customVideoCb = null
             }
         }
+
         webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(
-                view: WebView?,
-                request: WebResourceRequest?
-            ): Boolean {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val u = request?.url?.toString() ?: return false
                 if (u.startsWith("http://") || u.startsWith("https://")) {
-                    tabs.firstOrNull { it.webView == view }?.url = u
+                    getTab().url = u
                     return false
                 }
                 return try {
@@ -604,43 +1097,68 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                val tab = getTab()
+                if (!url.isNullOrBlank()) tab.url = url
+                tab.sniffer?.onPageStarted(view)
+                if (!tab.isWebApp && activeTabId == tab.id) syncBrowserHeader(tab, 15)
+            }
 
-            override fun shouldInterceptRequest(
-                view: WebView?,
-                request: WebResourceRequest?
-            ): WebResourceResponse? =
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                val tab = getTab()
+                tab.sniffer?.onInterceptRequest(request)
                 if (SmartProFeatures.shouldBlockAd(request?.url?.host)) {
-                    SmartProFeatures.emptyResponse()
-                } else null
+                    return SmartProFeatures.emptyResponse()
+                }
+                if (request?.isForMainFrame == false && SmartProFeatures.isNetworkRoutingEnabled() &&
+                    request.method.equals("GET", true)
+                ) {
+                    val reqUrl = request.url?.toString().orEmpty()
+                    val cookies = if (tab.isIncognito) "" else CookieManager.getInstance().getCookie(reqUrl).orEmpty()
+                    val ua = if (tab.desktop) SmartProFeatures.WINDOWS_11_UA else WebSettings.getDefaultUserAgent(this@MainActivity)
+                    val routed = SmartProFeatures.interceptWithNetworkRouting(reqUrl, ua, cookies)
+                    if (routed != null) return routed
+                }
+                return null
+            }
 
             override fun onPageFinished(view: WebView?, url: String?) {
-                CookieManager.getInstance().flush()
+                val tab = getTab()
+                if (!tab.isIncognito) CookieManager.getInstance().flush()
+                if (!url.isNullOrBlank()) tab.url = url
+                tab.sniffer?.onPageFinished(view)
                 if (url?.startsWith("file://") != true) {
                     val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
                     @Suppress("DEPRECATION")
                     am.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-                    SmartProFeatures.injectSmartWebScripts(view, true, false, "")
+                    SmartProFeatures.injectSmartWebScripts(
+                        view,
+                        isWebApp = tab.isWebApp,
+                        isDesktop = tab.desktop,
+                        lastCopied = "",
+                        enableZoom = tab.zoomEnabled
+                    )
+                    if (!tab.isWebApp && !tab.isIncognito && !url.isNullOrBlank()) {
+                        SmartProFeatures.addHistory(this@MainActivity, tab.name, url, false)
+                    }
                 }
+                if (!tab.isWebApp && activeTabId == tab.id) syncBrowserHeader(tab, 100)
             }
 
-            override fun onReceivedError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                error: WebResourceError?
-            ) {
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                 if (request?.isForMainFrame == true) {
-                    val html = "<body style='background:#090c13;color:#f3ebda;" +
-                        "font-family:sans-serif;text-align:center;padding-top:42vh'>" +
+                    val pal = SmartProFeatures.palette(this@MainActivity)
+                    val bg = String.format("#%06X", 0xFFFFFF and pal.bgBottom)
+                    val acc = String.format("#%06X", 0xFFFFFF and pal.accent)
+                    val html = "<body style='background:$bg;color:$acc;" +
+                        "font-family:sans-serif;text-align:center;padding-top:38vh'>" +
                         "<h3>Page could not load</h3>" +
                         "<p style='opacity:.7'>Check connection and reload.</p></body>"
                     view?.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
                 }
             }
 
-            override fun onRenderProcessGone(
-                view: WebView?,
-                detail: RenderProcessGoneDetail?
-            ): Boolean {
+            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     tabs.firstOrNull { it.webView == view }?.let { t ->
                         t.webView.destroy()
@@ -671,8 +1189,8 @@ class MainActivity : AppCompatActivity() {
     private fun pinEndpoint(): String {
         val custom = prefs.getString("firebase_pin_url", "")?.trim().orEmpty()
         if (custom.isNotEmpty()) return custom
-        val base = "https://" + "smart-note-e5e60-default-rtdb.asia-southeast1.firebasedatabase.app"
-        return "$base/browser_backup/app_pin.json"
+        val base = "https://smart-note-e5e60-default-rtdb.asia-southeast1.firebasedatabase.app"
+        return "$base/browser_backup/pins/${SmartProFeatures.getDevicePinId(this)}.json"
     }
 
     private fun syncPinFromFirebase() {
@@ -687,6 +1205,7 @@ class MainActivity : AppCompatActivity() {
             } catch (_: Exception) {}
         }.start()
     }
+
     private fun pushPinToFirebase(code: String) {
         if (code.length != 4 || !code.all { it.isDigit() }) return
         Thread {
@@ -714,6 +1233,16 @@ class MainActivity : AppCompatActivity() {
                     customVideoCb = null
                     return
                 }
+                if (currentScreen == "note" && noteTab != null) {
+                    noteTab?.webView?.evaluateJavascript(
+                        "(function(){return window.onAndroidBack?window.onAndroidBack():'exit';})()"
+                    ) { res ->
+                        if (res?.contains("handled") != true) {
+                            showHome()
+                        }
+                    }
+                    return
+                }
                 val active = tabs.firstOrNull { it.id == activeTabId }
                 if (active != null) {
                     if (active.webView.canGoBack()) active.webView.goBack() else showHome()
@@ -724,31 +1253,62 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    fun syncUpdatedPinToCloud(newPin: String) {
+        pushPinToFirebase(newPin)
+    }
+
+    fun refreshAfterBackupRestore() {
+        SmartProFeatures.init(this)
+        applyAppThemeEverywhere()
+        SmartDockAndRecents.syncDockVisibility(this, currentScreen != "recents")
+        SmartHomeScreen.refreshHomeState(homeView)
+    }
+
+    fun applyAppThemeEverywhere() {
+        val pal = SmartProFeatures.palette(this)
+        root.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(pal.bgTop, pal.bgBottom)
+        )
+        SmartDockAndRecents.refreshDock()
+        SmartHomeScreen.refreshHomeState(homeView)
+        attachTrackpad()
+        if (browserChromeView != null) {
+            onBrowserSettingsUpdated()
+        }
+    }
+
+    fun openBrowserSettingsDialog() {
+        SmartBuiltInBrowser.showFullBrowserSettingsDialog(this, null)
+    }
+
+    fun openBrowserPickerFromOutside() {
+        SmartHomeScreen.showBrowserPicker(this) {
+            SmartHomeScreen.refreshHomeState(homeView)
+        }
+    }
+
     fun toggleGlobalLanguageFromSettings() {
         val cur = prefs.getString("lang", "en")
-        prefs.edit().putString("lang", if (cur == "bn") "en" else "bn").apply()
-        if (currentScreen == "home") showHome()
+        prefs.edit().putString("lang", if (cur == "bn") "en" else "bn").commit()
+        applyAppThemeEverywhere()
     }
 
     private fun showAppOpeningSplash(onDone: () -> Unit) {
-
+        val pal = SmartProFeatures.palette(this)
         val d = resources.displayMetrics.density
         val splash = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#070A12"))
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(pal.bgTop, pal.bgBottom)
             )
+            layoutParams = matchLayout()
         }
         val card = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams((94 * d).toInt(), (94 * d).toInt())
-            background = GradientDrawable().apply {
-                cornerRadius = 26 * d
-                setColor(Color.parseColor("#0C1220"))
-                setStroke((2.2f * d).toInt(), Color.parseColor("#22C55E"))
-            }
+            background = SmartProFeatures.makeCard(pal.surface, 26 * d, pal.accent, (2 * d).toInt())
             addView(ImageView(this@MainActivity).apply {
                 setImageResource(R.drawable.ic_app_logo)
                 layoutParams = FrameLayout.LayoutParams(
@@ -765,7 +1325,7 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { gravity = Gravity.CENTER_HORIZONTAL }
-            setTextColor(Color.parseColor("#4ADE80"))
+            setTextColor(pal.accent)
             textSize = 23f
             setPadding(0, (16 * d).toInt(), 0, (16 * d).toInt())
         }
@@ -780,12 +1340,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = FrameLayout.LayoutParams((96 * d).toInt(), ViewGroup.LayoutParams.MATCH_PARENT)
             background = GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(
-                    Color.parseColor("#38BDF8"),
-                    Color.parseColor("#22C55E"),
-                    Color.parseColor("#A855F7"),
-                    Color.parseColor("#F97316")
-                )
+                intArrayOf(pal.accent, pal.accentEnd)
             ).apply { cornerRadius = 99f }
         }
         track.addView(fill)
@@ -794,12 +1349,12 @@ class MainActivity : AppCompatActivity() {
         splash.addView(track)
         root.addView(splash)
         fill.translationX = -100 * d
-        fill.animate().translationX(210 * d).setDuration(1900).start()
+        fill.animate().translationX(210 * d).setDuration(1500).start()
         splash.postDelayed({
             onDone()
-            splash.animate().alpha(0f).setDuration(260).withEndAction {
+            splash.animate().alpha(0f).setDuration(240).withEndAction {
                 root.removeView(splash)
             }.start()
-        }, 2000)
+        }, 1600)
     }
 }

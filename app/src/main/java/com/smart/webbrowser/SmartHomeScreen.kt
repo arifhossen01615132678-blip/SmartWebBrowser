@@ -14,6 +14,7 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.text.Editable
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.text.format.DateFormat
 import android.view.GestureDetector
@@ -32,6 +33,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -39,21 +41,17 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 object SmartHomeScreen {
     private const val PREF = "smartweb_pro_prefs"
+    private const val BUILTIN_BROWSER_PKG = "__builtin__"
     private var cachedWall: BitmapDrawable? = null
     private var cachedWallStamp = -1L
+    private val faviconCache = ConcurrentHashMap<String, Bitmap>()
 
-    private fun resolveInputToUrl(raw: String): String {
-        val s = raw.trim()
-        if (s.isEmpty()) return ""
-        if (s.startsWith("http://", true) || s.startsWith("https://", true)) return s
-        if (!s.contains(" ") && s.contains(".")) return "https://$s"
-        val eng = SmartProFeatures.searchEngines
-            .getOrElse(SmartProFeatures.currentSearchEngine) { SmartProFeatures.searchEngines[0] }
-        return eng.third + Uri.encode(s)
-    }
+    private fun resolveInputToUrl(context: Context, raw: String): String =
+        SmartProFeatures.resolveQueryOrUrl(context, raw)
 
     private fun loadSavedWallpaper(ctx: Context): BitmapDrawable? {
         val f = File(ctx.filesDir, "home_wallpaper.jpg")
@@ -75,6 +73,12 @@ object SmartHomeScreen {
         cachedWallStamp = stamp
         return cachedWall
     }
+
+    fun refreshHomeState(homeView: View?) {
+        @Suppress("UNCHECKED_CAST")
+        (homeView?.tag as? (() -> Unit))?.invoke()
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     fun buildHomeView(
         activity: MainActivity,
@@ -84,13 +88,13 @@ object SmartHomeScreen {
         onLaunchApp: (String, String) -> Unit,
         onPickWallpaper: () -> Unit
     ): View {
+        SmartProFeatures.init(activity)
         val prefs = activity.getSharedPreferences(PREF, Context.MODE_PRIVATE)
         val d = activity.resources.displayMetrics.density
-        val isBn = prefs.getString("lang", "en") == "bn"
 
         val stage = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding((16 * d).toInt(), (26 * d).toInt(), (16 * d).toInt(), (16 * d).toInt())
+            setPadding((16 * d).toInt(), (18 * d).toInt(), (16 * d).toInt(), (16 * d).toInt())
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -105,12 +109,12 @@ object SmartHomeScreen {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { gravity = Gravity.CENTER_HORIZONTAL }
         }
-        val tvTime = TextView(activity).apply { setTextColor(Color.parseColor("#F3F2EE")) }
+        val tvTime = TextView(activity)
         val tvDate = TextView(activity).apply {
-            setTextColor(Color.parseColor("#CCF3F2EE"))
             textSize = 13f
             setPadding(0, (4 * d).toInt(), 0, 0)
         }
+
         fun updateClock() {
             val fmt = if (DateFormat.is24HourFormat(activity)) "HH:mm" else "hh:mm"
             tvTime.text = SimpleDateFormat(fmt, Locale.US).format(Date())
@@ -142,7 +146,11 @@ object SmartHomeScreen {
             )
         }
 
-        fun makeInputRow(hintText: String, onGo: (String) -> Unit): Pair<LinearLayout, EditText> {
+        val goPillArrows = mutableListOf<TextView>()
+        val goPillBoxes = mutableListOf<LinearLayout>()
+        val goPillLabels = mutableListOf<TextView>()
+
+        fun makeInputRow(onGo: (String) -> Unit): Pair<LinearLayout, EditText> {
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -153,21 +161,32 @@ object SmartHomeScreen {
                 ).apply { bottomMargin = (10 * d).toInt() }
             }
             val et = EditText(activity).apply {
-                hint = hintText
-                setTextColor(Color.parseColor("#F3F2EE"))
-                setHintTextColor(Color.parseColor("#6BF3F2EE"))
                 textSize = 14f
                 background = null
                 isSingleLine = true
-                imeOptions = EditorInfo.IME_ACTION_DONE
+                imeOptions = EditorInfo.IME_ACTION_GO
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                 setOnEditorActionListener { _, actionId, _ ->
                     if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO) {
-                        val u = resolveInputToUrl(text.toString())
-                        if (u.isNotEmpty()) onGo(u)
+                        val u = resolveInputToUrl(activity, text.toString())
+                        if (u.isNotEmpty()) {
+                            clearFocus()
+                            onGo(u)
+                        }
                         true
                     } else false
                 }
+            }
+            val goLabel = TextView(activity).apply {
+                text = "Go"
+                textSize = 13f
+                setPadding(0, 0, (7 * d).toInt(), 0)
+            }
+            val arrowBadge = TextView(activity).apply {
+                text = "↗"
+                gravity = Gravity.CENTER
+                textSize = 12f
+                layoutParams = LinearLayout.LayoutParams((24 * d).toInt(), (24 * d).toInt())
             }
             val goPill = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -177,57 +196,37 @@ object SmartHomeScreen {
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     (36 * d).toInt()
                 )
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf(Color.parseColor("#FF252830"), Color.parseColor("#FF15171C"))
-                ).apply {
-                    cornerRadius = 99 * d
-                    setStroke((1 * d).toInt(), Color.parseColor("#2EFFFFFF"))
-                }
-                addView(TextView(activity).apply {
-                    text = "Go"
-                    setTextColor(Color.parseColor("#F6F4EF"))
-                    textSize = 13f
-                    setPadding(0, 0, (7 * d).toInt(), 0)
-                })
-                addView(TextView(activity).apply {
-                    text = "↗"
-                    gravity = Gravity.CENTER
-                    textSize = 12f
-                    setTextColor(Color.parseColor("#141519"))
-                    background = SmartOverlayManager.champagnePill(99f)
-                    layoutParams = LinearLayout.LayoutParams((24 * d).toInt(), (24 * d).toInt())
-                })
+                addView(goLabel)
+                addView(arrowBadge)
                 setOnClickListener {
-                    val u = resolveInputToUrl(et.text.toString())
-                    if (u.isNotEmpty()) onGo(u)
+                    val u = resolveInputToUrl(activity, et.text.toString())
+                    if (u.isNotEmpty()) {
+                        et.clearFocus()
+                        onGo(u)
+                    }
                 }
             }
+            goPillLabels.add(goLabel)
+            goPillArrows.add(arrowBadge)
+            goPillBoxes.add(goPill)
             row.addView(et)
             row.addView(goPill)
             return Pair(row, et)
         }
 
-        val (browserRow, browserEt) = makeInputRow(if (isBn) "ব্রাউজার" else "Browser") { u ->
+        lateinit var browserEt: EditText
+        val (browserRow, bInput) = makeInputRow { u ->
+            browserEt.setText("")
             onOpenBrowser(u)
         }
+        browserEt = bInput
+
         lateinit var webAppEt: EditText
-        val (webAppRow, webAppInput) = makeInputRow(if (isBn) "ওয়েবঅ্যাপ" else "WebApp") { u ->
+        val (webAppRow, wInput) = makeInputRow { u ->
             webAppEt.setText("")
             onOpenWebApp(u, "")
         }
-        webAppEt = webAppInput
-
-        val doubleTapDet = GestureDetector(activity, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDoubleTap(e: MotionEvent): Boolean {
-                showBrowserPicker(activity)
-                return true
-            }
-        })
-        browserEt.setOnTouchListener { _, ev ->
-            doubleTapDet.onTouchEvent(ev)
-            false
-        }
+        webAppEt = wInput
 
         val btnRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -236,21 +235,16 @@ object SmartHomeScreen {
                 (42 * d).toInt()
             )
         }
-        fun makeActionBtn(label: String, endGap: Int): TextView = TextView(activity).apply {
-            text = label
+        fun makeActionBtn(endGap: Int): TextView = TextView(activity).apply {
             gravity = Gravity.CENTER
             textSize = 13f
-            setTextColor(Color.parseColor("#F3F2EE"))
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                 marginEnd = endGap
             }
         }
-        val btnVpn = makeActionBtn(
-            if (SmartVpnHelper.isVpnActive(activity)) "1.1.1.1 ON" else "1.1.1.1 OFF",
-            (8 * d).toInt()
-        )
-        val btnApps = makeActionBtn(if (isBn) "অ্যাপস" else "Apps", (8 * d).toInt())
-        val btnSave = makeActionBtn(if (isBn) "লিংক সেভ" else "Save Link", 0)
+        val btnVpn = makeActionBtn((8 * d).toInt())
+        val btnApps = makeActionBtn((8 * d).toInt())
+        val btnSave = makeActionBtn(0)
         btnRow.addView(btnVpn)
         btnRow.addView(btnApps)
         btnRow.addView(btnSave)
@@ -260,8 +254,11 @@ object SmartHomeScreen {
         stage.addView(clockBox)
         stage.addView(spacer)
         stage.addView(controls)
+
         fun applyHomeStyle() {
-            val th = prefs.getString("home_th", "base") ?: "base"
+            SmartProFeatures.init(activity)
+            val pal = SmartProFeatures.palette(activity)
+            val isBn = SmartProFeatures.isBn(activity)
             val tm = prefs.getString("home_tm", "thin") ?: "thin"
             val bx = prefs.getString("home_bx", "box") ?: "box"
             val bt = prefs.getString("home_bt", "fill") ?: "fill"
@@ -269,21 +266,33 @@ object SmartHomeScreen {
             val ts = prefs.getInt("home_ts", 44).coerceIn(26, 76)
             val rd = prefs.getInt("home_rd", 22).coerceIn(0, 26)
 
+            val selPkg = prefs.getString("selected_browser_pkg", BUILTIN_BROWSER_PKG) ?: BUILTIN_BROWSER_PKG
+            val selName = prefs.getString("selected_browser_name", "") ?: ""
+            browserEt.hint = when {
+                selPkg.isEmpty() || selPkg == BUILTIN_BROWSER_PKG ->
+                    if (isBn) "স্মার্ট ব্রাউজার (বিল্ট-ইন)" else "Smart Browser (Built-in)"
+                selName.isNotBlank() ->
+                    if (isBn) "ব্রাউজার ($selName)" else "Browser ($selName)"
+                else -> if (isBn) "ব্রাউজার" else "Browser"
+            }
+            webAppEt.hint = if (isBn) "ওয়েবঅ্যাপ লিংক..." else "WebApp URL..."
+            btnVpn.text = if (SmartVpnHelper.isVpnActive(activity)) "1.1.1.1 ON" else "1.1.1.1 OFF"
+            btnApps.text = if (isBn) "অ্যাপস" else "Apps"
+            btnSave.text = if (isBn) "লিংক সেভ" else "Save Link"
+
             val wall = loadSavedWallpaper(activity)
             if (wall != null) {
                 stage.background = wall
             } else {
-                val colors = when (th) {
-                    "neon" -> intArrayOf(Color.parseColor("#FF0D2538"), Color.parseColor("#FF060A12"))
-                    "classic" -> intArrayOf(Color.parseColor("#FF2A231B"), Color.parseColor("#FF14110E"))
-                    "modern" -> intArrayOf(Color.parseColor("#FF211C3D"), Color.parseColor("#FF0D101D"))
-                    else -> intArrayOf(Color.parseColor("#FF1B2230"), Color.parseColor("#FF0B0E15"))
-                }
-                stage.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors)
+                stage.background = GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(pal.bgTop, pal.bgBottom)
+                )
             }
 
             tvTime.textSize = ts.toFloat()
-            tvTime.setTextColor(Color.parseColor(if (tm == "neon") "#38F9D7" else "#F3F2EE"))
+            tvTime.setTextColor(if (tm == "neon") pal.accent else pal.textPrimary)
+            tvDate.setTextColor(pal.textSecondary)
             tvTime.typeface = when (tm) {
                 "bold", "neon" -> Typeface.DEFAULT_BOLD
                 "serif" -> Typeface.SERIF
@@ -291,46 +300,47 @@ object SmartHomeScreen {
             }
             if (tm == "card") {
                 clockBox.setPadding((22 * d).toInt(), (10 * d).toInt(), (22 * d).toInt(), (10 * d).toInt())
-                clockBox.background = SmartProFeatures.makeMinimalCard("#B80E1015", 20f, "#38FFFFFF")
+                clockBox.background = SmartProFeatures.makeCard(pal.surface, 20 * d, pal.border, (1.2f * d).toInt())
             } else {
                 clockBox.setPadding((8 * d).toInt(), (8 * d).toInt(), (8 * d).toInt(), (8 * d).toInt())
                 clockBox.background = null
+            }
+
+            listOf(browserEt, webAppEt).forEach { et ->
+                et.setTextColor(pal.textPrimary)
+                et.setHintTextColor(pal.textSecondary)
+            }
+            goPillLabels.forEach { it.setTextColor(pal.textPrimary) }
+            goPillArrows.forEach {
+                it.setTextColor(pal.accentText)
+                it.background = SmartProFeatures.makeAccentPill(activity, 99 * d)
+            }
+            goPillBoxes.forEach {
+                it.background = SmartProFeatures.makeCard(pal.surface, 99 * d, pal.border, (1 * d).toInt())
             }
 
             listOf(browserRow, webAppRow).forEach { r ->
                 r.background = if (bx == "line") {
                     GradientDrawable().apply {
                         setColor(Color.TRANSPARENT)
-                        setStroke((1 * d).toInt(), Color.parseColor("#38FFFFFF"))
+                        setStroke((1 * d).toInt(), pal.border)
                     }
                 } else {
-                    GradientDrawable().apply {
-                        cornerRadius = rd * d
-                        setColor(Color.parseColor("#0DFFFFFF"))
-                        setStroke((1 * d).toInt(), Color.parseColor("#24FFFFFF"))
-                    }
+                    SmartProFeatures.makeCard(pal.card, rd * d, pal.border, (1 * d).toInt())
                 }
             }
             listOf(btnVpn, btnApps, btnSave).forEach { b ->
                 if (bt == "out") {
-                    b.setTextColor(Color.parseColor("#F3EBDA"))
-                    b.background = GradientDrawable().apply {
-                        cornerRadius = rd * d
-                        setColor(Color.TRANSPARENT)
-                        setStroke((1 * d).toInt(), Color.parseColor("#FFF3EBDA"))
-                    }
+                    b.setTextColor(pal.accent)
+                    b.background = SmartProFeatures.makeCard(Color.TRANSPARENT, rd * d, pal.accent, (1.2f * d).toInt())
                 } else {
-                    b.setTextColor(Color.parseColor("#F3F2EE"))
-                    b.background = GradientDrawable().apply {
-                        cornerRadius = rd * d
-                        setColor(Color.parseColor("#C20E1015"))
-                        setStroke((1 * d).toInt(), Color.parseColor("#38FFFFFF"))
-                    }
+                    b.setTextColor(pal.textPrimary)
+                    b.background = SmartProFeatures.makeCard(pal.surface, rd * d, pal.border, (1 * d).toInt())
                 }
             }
             if (ly == "card") {
                 controls.setPadding((14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt())
-                controls.background = SmartProFeatures.makeMinimalCard("#D10E1015", 22f, "#29FFFFFF")
+                controls.background = SmartProFeatures.makeCard(pal.surface, 22 * d, pal.border, (1.2f * d).toInt())
             } else {
                 controls.setPadding(0, 0, 0, 0)
                 controls.background = null
@@ -339,12 +349,26 @@ object SmartHomeScreen {
             spacer.visibility = if (ly == "mid") View.GONE else View.VISIBLE
             (controls.layoutParams as LinearLayout.LayoutParams).topMargin =
                 if (ly == "mid") (24 * d).toInt() else 0
+            updateClock()
+        }
+
+        val doubleTapDet = GestureDetector(activity, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                showBrowserPicker(activity) { applyHomeStyle() }
+                return true
+            }
+        })
+        browserEt.setOnTouchListener { _, ev ->
+            doubleTapDet.onTouchEvent(ev)
+            false
         }
 
         btnVpn.setOnClickListener {
+            val bn = SmartProFeatures.isBn(activity)
             onToggleVpn {
                 btnVpn.text = if (SmartVpnHelper.isVpnActive(activity)) "1.1.1.1 ON" else "1.1.1.1 OFF"
             }
+            if (bn) Unit
         }
         btnApps.setOnClickListener {
             showAppsDrawer(activity, onOpenWebApp, onLaunchApp)
@@ -379,29 +403,40 @@ object SmartHomeScreen {
                 else -> false
             }
         }
+        stage.tag = { applyHomeStyle() }
         applyHomeStyle()
         return stage
     }
-    private fun showBrowserPicker(activity: Activity) {
+
+    fun showBrowserPicker(activity: Activity, onSelected: () -> Unit = {}) {
         val prefs = activity.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val isBn = SmartProFeatures.isBn(activity)
         val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))
         val browsers = activity.packageManager.queryIntentActivities(probe, 0)
             .filter { it.activityInfo.packageName != activity.packageName }
             .distinctBy { it.activityInfo.packageName }
-        val labels = browsers.map { it.loadLabel(activity.packageManager).toString() }
-        val curPkg = prefs.getString("selected_browser_pkg", "") ?: ""
-        val selIdx = browsers.indexOfFirst { it.activityInfo.packageName == curPkg }
+
+        val entries = mutableListOf<Pair<String, String>>()
+        entries.add(BUILTIN_BROWSER_PKG to if (isBn) "Smart Browser (বিল্ট-ইন)" else "Smart Browser (Built-in)")
+        browsers.forEach { ri ->
+            entries.add(ri.activityInfo.packageName to ri.loadLabel(activity.packageManager).toString())
+        }
+
+        val curPkg = prefs.getString("selected_browser_pkg", BUILTIN_BROWSER_PKG) ?: BUILTIN_BROWSER_PKG
+        val selIdx = entries.indexOfFirst { it.first == curPkg }.let { if (it >= 0) it else 0 }
+
         SmartProFeatures.showDarkOptionSheet(
             activity as MainActivity,
-            "Select Browser",
-            labels,
+            if (isBn) "ব্রাউজার নির্বাচন করুন" else "Select Browser",
+            entries.map { it.second },
             selIdx
         ) { idx ->
-            val ri = browsers[idx]
+            val chosen = entries[idx]
             prefs.edit()
-                .putString("selected_browser_pkg", ri.activityInfo.packageName)
-                .putString("selected_browser_name", labels[idx])
-                .apply()
+                .putString("selected_browser_pkg", chosen.first)
+                .putString("selected_browser_name", if (chosen.first == BUILTIN_BROWSER_PKG) "Built-in" else chosen.second)
+                .commit()
+            onSelected()
         }
     }
 
@@ -411,6 +446,8 @@ object SmartHomeScreen {
         onOpenBrowser: (String) -> Unit
     ) {
         val prefs = activity.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val pal = SmartProFeatures.palette(activity)
+        val isBn = SmartProFeatures.isBn(activity)
         val d = activity.resources.displayMetrics.density
         val dlg = Dialog(activity)
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -418,26 +455,56 @@ object SmartHomeScreen {
 
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = SmartOverlayManager.glassCard("#F20E1015", 22f, "#28FFFFFF")
+            background = SmartProFeatures.makeCard(pal.surface, 22 * d, pal.border, (1.2f * d).toInt())
             setPadding((14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt())
         }
+        card.addView(TextView(activity).apply {
+            text = if (isBn) "লিংক সেভ ও ওয়েবঅ্যাপস" else "Saved Links & WebApps"
+            setTextColor(pal.accent)
+            textSize = 15.5f
+            setPadding(0, 0, 0, (8 * d).toInt())
+        })
         val etName = EditText(activity).apply {
-            hint = "Link name..."
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
+            hint = if (isBn) "নাম লিখুন..." else "Link name..."
+            setTextColor(pal.textPrimary)
+            setHintTextColor(pal.textSecondary)
+            textSize = 13.5f
             isSingleLine = true
+            background = SmartProFeatures.makeCard(pal.card, 12 * d, pal.border, (1 * d).toInt())
+            setPadding((12 * d).toInt(), (9 * d).toInt(), (12 * d).toInt(), (9 * d).toInt())
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = (6 * d).toInt()
+            }
         }
         val etUrl = EditText(activity).apply {
-            hint = "Paste link..."
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
+            hint = if (isBn) "লিংক পেস্ট করুন..." else "Paste URL..."
+            setTextColor(pal.textPrimary)
+            setHintTextColor(pal.textSecondary)
+            textSize = 13.5f
             isSingleLine = true
+            background = SmartProFeatures.makeCard(pal.card, 12 * d, pal.border, (1 * d).toInt())
+            setPadding((12 * d).toInt(), (9 * d).toInt(), (12 * d).toInt(), (9 * d).toInt())
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = (8 * d).toInt()
+            }
         }
         val listBox = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        var editingIndex = -1
+        lateinit var btnAdd: TextView
 
         fun reloadList() {
             listBox.removeAllViews()
-            val arr = JSONArray(prefs.getString("pro_webapps", "[]") ?: "[]")
+            val arr = try { JSONArray(prefs.getString("pro_webapps", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+            if (arr.length() == 0) {
+                listBox.addView(TextView(activity).apply {
+                    text = if (isBn) "কোনো সেভ করা লিংক নেই" else "No saved links yet"
+                    setTextColor(pal.textSecondary)
+                    textSize = 13f
+                    gravity = Gravity.CENTER
+                    setPadding(0, (18 * d).toInt(), 0, (12 * d).toInt())
+                })
+                return
+            }
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
                 val nm = obj.optString("name")
@@ -445,46 +512,69 @@ object SmartHomeScreen {
                 val row = LinearLayout(activity).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, (6 * d).toInt(), 0, (6 * d).toInt())
+                    background = SmartProFeatures.makeCard(Color.parseColor("#0DFFFFFF"), 12 * d, pal.border, (1 * d).toInt())
+                    setPadding((10 * d).toInt(), (7 * d).toInt(), (8 * d).toInt(), (7 * d).toInt())
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        topMargin = (6 * d).toInt()
+                    }
                 }
                 row.addView(TextView(activity).apply {
                     text = nm
-                    setTextColor(Color.parseColor("#F3F2EE"))
+                    setTextColor(pal.textPrimary)
                     textSize = 13f
                     maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 })
                 row.addView(TextView(activity).apply {
                     text = "WebApp"
-                    setTextColor(Color.parseColor("#F3EBDA"))
+                    setTextColor(pal.accent)
                     textSize = 11f
-                    setPadding((9 * d).toInt(), (5 * d).toInt(), (9 * d).toInt(), (5 * d).toInt())
-                    background = SmartProFeatures.makeMinimalCard("#1B2230", 99f, "#33FFFFFF")
+                    setPadding((8 * d).toInt(), (5 * d).toInt(), (8 * d).toInt(), (5 * d).toInt())
+                    background = SmartProFeatures.makeCard(pal.card, 99 * d, pal.border, (1 * d).toInt())
                     setOnClickListener { dlg.dismiss(); onOpenWebApp(url, nm) }
                 })
                 row.addView(TextView(activity).apply {
                     text = "Browser"
-                    setTextColor(Color.parseColor("#F3F2EE"))
+                    setTextColor(pal.textPrimary)
                     textSize = 11f
-                    setPadding((9 * d).toInt(), (5 * d).toInt(), (9 * d).toInt(), (5 * d).toInt())
-                    background = SmartProFeatures.makeMinimalCard("#1B2230", 99f, "#33FFFFFF")
+                    setPadding((8 * d).toInt(), (5 * d).toInt(), (8 * d).toInt(), (5 * d).toInt())
+                    background = SmartProFeatures.makeCard(pal.card, 99 * d, pal.border, (1 * d).toInt())
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { marginStart = (5 * d).toInt() }
+                    ).apply { marginStart = (4 * d).toInt() }
                     setOnClickListener { dlg.dismiss(); onOpenBrowser(url) }
+                })
+                row.addView(TextView(activity).apply {
+                    text = "✎"
+                    setTextColor(pal.textSecondary)
+                    textSize = 13.5f
+                    setPadding((7 * d).toInt(), (3 * d).toInt(), (4 * d).toInt(), (3 * d).toInt())
+                    setOnClickListener {
+                        editingIndex = i
+                        etName.setText(nm)
+                        etUrl.setText(url)
+                        btnAdd.text = if (isBn) "আপডেট" else "Update"
+                    }
                 })
                 row.addView(TextView(activity).apply {
                     text = "×"
                     setTextColor(Color.parseColor("#F87171"))
-                    textSize = 14f
-                    setPadding((8 * d).toInt(), (3 * d).toInt(), (4 * d).toInt(), (3 * d).toInt())
+                    textSize = 15f
+                    setPadding((6 * d).toInt(), (3 * d).toInt(), (4 * d).toInt(), (3 * d).toInt())
                     setOnClickListener {
                         val next = JSONArray()
                         for (j in 0 until arr.length()) {
                             if (j != i) next.put(arr.getJSONObject(j))
                         }
-                        prefs.edit().putString("pro_webapps", next.toString()).apply()
+                        prefs.edit().putString("pro_webapps", next.toString()).commit()
+                        if (editingIndex == i) {
+                            editingIndex = -1
+                            etName.setText("")
+                            etUrl.setText("")
+                            btnAdd.text = if (isBn) "সেভ" else "Save"
+                        }
                         reloadList()
                     }
                 })
@@ -492,36 +582,52 @@ object SmartHomeScreen {
             }
         }
 
-        val btnAdd = TextView(activity).apply {
-            text = "Save"
+        btnAdd = TextView(activity).apply {
+            text = if (isBn) "সেভ" else "Save"
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#141519"))
-            background = SmartOverlayManager.champagnePill(99f)
-            setPadding(0, (9 * d).toInt(), 0, (9 * d).toInt())
+            setTextColor(pal.accentText)
+            background = SmartProFeatures.makeAccentPill(activity, 99 * d)
+            setPadding(0, (10 * d).toInt(), 0, (10 * d).toInt())
             setOnClickListener {
                 val raw = etUrl.text.toString().trim()
-                if (raw.isEmpty() || raw.startsWith("javascript:", true)) return@setOnClickListener
-                val u = resolveInputToUrl(raw)
-                val arr = JSONArray(prefs.getString("pro_webapps", "[]") ?: "[]")
-                var dup = false
-                for (i in 0 until arr.length()) {
-                    if (arr.getJSONObject(i).optString("url").equals(u, true)) dup = true
+                if (raw.isEmpty() || raw.startsWith("javascript:", true)) {
+                    Toast.makeText(activity, if (isBn) "সঠিক লিংক লিখুন" else "Enter a valid URL", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
                 }
-                if (!dup) {
-                    val nm = etName.text.toString().trim().ifEmpty { Uri.parse(u).host ?: u }
+                val u = resolveInputToUrl(activity, raw)
+                val arr = try { JSONArray(prefs.getString("pro_webapps", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+                val nm = etName.text.toString().trim().ifEmpty { Uri.parse(u).host ?: u }
+                if (editingIndex in 0 until arr.length()) {
+                    arr.put(editingIndex, JSONObject().put("name", nm).put("url", u))
+                    editingIndex = -1
+                    text = if (isBn) "সেভ" else "Save"
+                } else {
+                    var dup = false
+                    for (i in 0 until arr.length()) {
+                        if (arr.getJSONObject(i).optString("url").equals(u, true)) dup = true
+                    }
+                    if (dup) {
+                        Toast.makeText(activity, if (isBn) "এই লিংক আগেই সেভ আছে" else "Link already saved", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
                     arr.put(JSONObject().put("name", nm).put("url", u))
-                    prefs.edit().putString("pro_webapps", arr.toString()).apply()
-                    etName.setText("")
-                    etUrl.setText("")
-                    reloadList()
                 }
+                prefs.edit().putString("pro_webapps", arr.toString()).commit()
+                etName.setText("")
+                etUrl.setText("")
+                reloadList()
             }
         }
         reloadList()
         card.addView(etName)
         card.addView(etUrl)
         card.addView(btnAdd)
-        card.addView(ScrollView(activity).apply { addView(listBox) })
+        card.addView(ScrollView(activity).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (260 * d).toInt()).apply {
+                topMargin = (6 * d).toInt()
+            }
+            addView(listBox)
+        })
         dlg.setContentView(card)
         dlg.window?.setLayout(
             (activity.resources.displayMetrics.widthPixels * 0.90f).toInt(),
@@ -529,6 +635,7 @@ object SmartHomeScreen {
         )
         dlg.show()
     }
+
     private fun showAppsDrawer(
         activity: Activity,
         onOpenWebApp: (String, String) -> Unit,
@@ -536,31 +643,42 @@ object SmartHomeScreen {
         showPhoneApps: Boolean = false
     ) {
         val prefs = activity.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val pal = SmartProFeatures.palette(activity)
+        val isBn = SmartProFeatures.isBn(activity)
         val d = activity.resources.displayMetrics.density
         val mode = prefs.getString("home_dr", "c4") ?: "c4"
         val cols = when (mode) { "c3" -> 3; "lst" -> 1; else -> 4 }
         val dlg = Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#090B10"))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(pal.bgTop, pal.bgBottom)
+            )
             setPadding((14 * d).toInt(), (36 * d).toInt(), (14 * d).toInt(), (18 * d).toInt())
         }
         val topRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, (10 * d).toInt())
         }
         val etSearch = EditText(activity).apply {
-            hint = if (showPhoneApps) "Search phone apps..." else "Search WebApps..."
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
+            hint = if (showPhoneApps) (if (isBn) "ফোনের অ্যাপ খুঁজুন..." else "Search phone apps...")
+            else (if (isBn) "ওয়েবঅ্যাপ খুঁজুন..." else "Search WebApps...")
+            setTextColor(pal.textPrimary)
+            setHintTextColor(pal.textSecondary)
             isSingleLine = true
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            background = SmartProFeatures.makeCard(pal.card, 99 * d, pal.border, (1 * d).toInt())
+            setPadding((14 * d).toInt(), (9 * d).toInt(), (14 * d).toInt(), (9 * d).toInt())
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = (8 * d).toInt()
+            }
         }
         val btnClose = TextView(activity).apply {
-            text = "Close"
-            setTextColor(Color.parseColor("#F3EBDA"))
-            setPadding((12 * d).toInt(), (7 * d).toInt(), (12 * d).toInt(), (7 * d).toInt())
-            background = SmartProFeatures.makeMinimalCard("#14FFFFFF", 99f, "#33FFFFFF")
+            text = if (isBn) "বন্ধ" else "Close"
+            setTextColor(pal.accentText)
+            setPadding((14 * d).toInt(), (8 * d).toInt(), (14 * d).toInt(), (8 * d).toInt())
+            background = SmartProFeatures.makeAccentPill(activity, 99 * d)
             setOnClickListener { dlg.dismiss() }
         }
         topRow.addView(etSearch)
@@ -570,15 +688,19 @@ object SmartHomeScreen {
         fun loadFavicon(url: String, iv: ImageView, fallback: TextView) {
             val host = try { Uri.parse(url).host.orEmpty() } catch (_: Exception) { "" }
             if (host.isEmpty()) return
+            val cached = faviconCache[host]
+            if (cached != null) {
+                fallback.visibility = View.GONE
+                iv.setImageBitmap(cached)
+                iv.visibility = View.VISIBLE
+                return
+            }
             Thread {
                 try {
-                    val base = "https://google.com" + "/s2/favicons?sz=128&domain="
-
-                    val iconUrl = base + Uri.encode(host)
-                    val bmp: Bitmap? = URL(iconUrl).openStream().use {
-                        BitmapFactory.decodeStream(it)
-                    }
+                    val iconUrl = "https://www.google.com/s2/favicons?sz=128&domain=" + Uri.encode(host)
+                    val bmp: Bitmap? = URL(iconUrl).openStream().use { BitmapFactory.decodeStream(it) }
                     if (bmp != null) {
+                        faviconCache[host] = bmp
                         activity.runOnUiThread {
                             fallback.visibility = View.GONE
                             iv.setImageBitmap(bmp)
@@ -588,6 +710,7 @@ object SmartHomeScreen {
                 } catch (_: Exception) {}
             }.start()
         }
+
         fun renderItems(filter: String) {
             grid.removeAllViews()
             val q = filter.trim().lowercase(Locale.US)
@@ -597,19 +720,25 @@ object SmartHomeScreen {
                 favUrl: String?,
                 onClick: () -> Unit
             ) {
+                val isList = mode == "lst"
                 val cell = LinearLayout(activity).apply {
-                    orientation = if (mode == "lst") LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER
-                    setPadding((8 * d).toInt(), (10 * d).toInt(), (8 * d).toInt(), (10 * d).toInt())
+                    orientation = if (isList) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+                    gravity = if (isList) (Gravity.CENTER_VERTICAL or Gravity.START) else Gravity.CENTER
+                    setPadding((8 * d).toInt(), (9 * d).toInt(), (8 * d).toInt(), (9 * d).toInt())
+                    if (isList) {
+                        background = SmartProFeatures.makeCard(Color.parseColor("#0DFFFFFF"), 14 * d, pal.border, (1 * d).toInt())
+                    }
                     layoutParams = GridLayout.LayoutParams().apply {
-                        width = 0
-                        columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                        width = if (isList) ViewGroup.LayoutParams.MATCH_PARENT else 0
+                        if (!isList) columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                        if (isList) bottomMargin = (6 * d).toInt()
                     }
                     setOnClickListener { dlg.dismiss(); onClick() }
                 }
                 val box = FrameLayout(activity).apply {
-                    layoutParams = LinearLayout.LayoutParams((48 * d).toInt(), (48 * d).toInt())
-                    background = SmartProFeatures.makeMinimalCard("#16FFFFFF", 14f, "#2EFFFFFF")
+                    val sz = if (isList) (42 * d).toInt() else (50 * d).toInt()
+                    layoutParams = LinearLayout.LayoutParams(sz, sz)
+                    background = SmartProFeatures.makeCard(pal.card, 14 * d, pal.border, (1 * d).toInt())
                 }
                 val iv = ImageView(activity).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
@@ -622,7 +751,7 @@ object SmartHomeScreen {
                 val tv = TextView(activity).apply {
                     text = label.take(1).uppercase(Locale.US)
                     gravity = Gravity.CENTER
-                    setTextColor(Color.parseColor("#F3EBDA"))
+                    setTextColor(pal.accent)
                     textSize = 16f
                     visibility = if (iconDrawable == null) View.VISIBLE else View.GONE
                 }
@@ -632,21 +761,23 @@ object SmartHomeScreen {
                 cell.addView(box)
                 cell.addView(TextView(activity).apply {
                     text = label
-                    setTextColor(Color.parseColor("#F3F2EE"))
-                    textSize = 11.5f
+                    setTextColor(pal.textPrimary)
+                    textSize = if (isList) 13.5f else 11.5f
                     maxLines = 1
-                    gravity = Gravity.CENTER
-                    setPadding((6 * d).toInt(), (4 * d).toInt(), (6 * d).toInt(), 0)
+                    ellipsize = TextUtils.TruncateAt.END
+                    gravity = if (isList) (Gravity.CENTER_VERTICAL or Gravity.START) else Gravity.CENTER
+                    if (isList) setPadding((12 * d).toInt(), 0, (6 * d).toInt(), 0)
+                    else setPadding((4 * d).toInt(), (5 * d).toInt(), (4 * d).toInt(), 0)
                 })
                 grid.addView(cell)
             }
             if (!showPhoneApps) {
                 if (q.isEmpty()) {
-                    addCell("All Apps", null, null) {
+                    addCell(if (isBn) "সব অ্যাপস" else "Phone Apps", null, null) {
                         showAppsDrawer(activity, onOpenWebApp, onLaunchApp, showPhoneApps = true)
                     }
                 }
-                val arr = JSONArray(prefs.getString("pro_webapps", "[]") ?: "[]")
+                val arr = try { JSONArray(prefs.getString("pro_webapps", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
                     val nm = o.optString("name")
@@ -683,33 +814,37 @@ object SmartHomeScreen {
         dlg.setContentView(root)
         dlg.show()
     }
+
     private fun showHomeCustomizeDialog(
         activity: MainActivity,
         onPickWallpaper: () -> Unit,
         onChanged: () -> Unit
     ) {
         val prefs = activity.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val isBn = SmartProFeatures.isBn(activity)
+        val pal = SmartProFeatures.palette(activity)
         val d = activity.resources.displayMetrics.density
         val dlg = Dialog(activity)
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = SmartOverlayManager.glassCard("#F20E1015", 22f, "#28FFFFFF")
+            background = SmartProFeatures.makeCard(pal.surface, 22 * d, pal.border, (1.2f * d).toInt())
             setPadding((14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt())
         }
         val previewTv = TextView(activity).apply {
             gravity = Gravity.CENTER
-            setPadding((12 * d).toInt(), (16 * d).toInt(), (12 * d).toInt(), (16 * d).toInt())
-            background = SmartProFeatures.makeMinimalCard("#EB0B0E15", 16f, "#47F3EBDA")
+            setPadding((12 * d).toInt(), (14 * d).toInt(), (12 * d).toInt(), (14 * d).toInt())
         }
         fun refreshPreview() {
-            val th = prefs.getString("home_th", "base") ?: "base"
+            val curPal = SmartProFeatures.palette(activity)
             val ts = prefs.getInt("home_ts", 44).coerceIn(26, 76)
             val rd = prefs.getInt("home_rd", 22).coerceIn(0, 26)
             val dr = prefs.getString("home_dr", "c4") ?: "c4"
-            previewTv.text = "Live Preview • $th • ${ts}px • R:$rd • $dr"
-            previewTv.setTextColor(Color.parseColor(if (th == "neon") "#38F9D7" else "#F3EBDA"))
+            previewTv.background = SmartProFeatures.makeCard(curPal.bgBottom, 16 * d, curPal.accent, (1 * d).toInt())
+            previewTv.text = "${curPal.name} • ${ts}px • R:$rd • $dr"
+            previewTv.setTextColor(curPal.accent)
             previewTv.textSize = 12.5f
         }
         refreshPreview()
@@ -717,8 +852,8 @@ object SmartHomeScreen {
 
         val ts = prefs.getInt("home_ts", 44).coerceIn(26, 76)
         val lblTs = TextView(activity).apply {
-            text = "Clock Size: ${ts}px"
-            setTextColor(Color.parseColor("#DCDAD3"))
+            text = if (isBn) "ঘড়ির সাইজ: ${ts}px" else "Clock Size: ${ts}px"
+            setTextColor(pal.textPrimary)
             textSize = 12f
             setPadding(0, (8 * d).toInt(), 0, 0)
         }
@@ -728,8 +863,8 @@ object SmartHomeScreen {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, u: Boolean) {
                     val v = p + 26
-                    lblTs.text = "Clock Size: ${v}px"
-                    prefs.edit().putInt("home_ts", v).apply()
+                    lblTs.text = if (isBn) "ঘড়ির সাইজ: ${v}px" else "Clock Size: ${v}px"
+                    prefs.edit().putInt("home_ts", v).commit()
                     refreshPreview()
                     onChanged()
                 }
@@ -739,8 +874,8 @@ object SmartHomeScreen {
         }
         val rd = prefs.getInt("home_rd", 22).coerceIn(0, 26)
         val lblRd = TextView(activity).apply {
-            text = "Corner: ${rd}px"
-            setTextColor(Color.parseColor("#DCDAD3"))
+            text = if (isBn) "কর্নার রেডিয়াস: ${rd}px" else "Corner: ${rd}px"
+            setTextColor(pal.textPrimary)
             textSize = 12f
         }
         val sbRd = SeekBar(activity).apply {
@@ -748,8 +883,8 @@ object SmartHomeScreen {
             progress = rd
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, u: Boolean) {
-                    lblRd.text = "Corner: ${p}px"
-                    prefs.edit().putInt("home_rd", p).apply()
+                    lblRd.text = if (isBn) "কর্নার রেডিয়াস: ${p}px" else "Corner: ${p}px"
+                    prefs.edit().putInt("home_rd", p).commit()
                     refreshPreview()
                     onChanged()
                 }
@@ -765,7 +900,7 @@ object SmartHomeScreen {
         fun addRow(title: String, key: String, defVal: String, opts: List<Pair<String, String>>) {
             card.addView(TextView(activity).apply {
                 text = title
-                setTextColor(Color.parseColor("#F3EBDA"))
+                setTextColor(pal.accent)
                 textSize = 12f
                 setPadding(0, (8 * d).toInt(), 0, (4 * d).toInt())
             })
@@ -773,11 +908,12 @@ object SmartHomeScreen {
             val chips = mutableListOf<Pair<String, TextView>>()
             fun paintChips() {
                 val cur = prefs.getString(key, defVal) ?: defVal
+                val curPal = SmartProFeatures.palette(activity)
                 chips.forEach { (k, tv) ->
                     val sel = k == cur
-                    tv.setTextColor(Color.parseColor(if (sel) "#141519" else "#DCDAD3"))
-                    tv.background = if (sel) SmartOverlayManager.champagnePill(99f)
-                    else SmartProFeatures.makeMinimalCard("#14FFFFFF", 99f, "#24FFFFFF")
+                    tv.setTextColor(if (sel) curPal.accentText else curPal.textSecondary)
+                    tv.background = if (sel) SmartProFeatures.makeAccentPill(activity, 99 * d)
+                    else SmartProFeatures.makeCard(curPal.card, 99 * d, curPal.border, (1 * d).toInt())
                 }
             }
             opts.forEach { (k, label) ->
@@ -790,7 +926,12 @@ object SmartHomeScreen {
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { marginEnd = (6 * d).toInt() }
                     setOnClickListener {
-                        prefs.edit().putString(key, k).apply()
+                        if (key == "home_th") {
+                            SmartProFeatures.setThemeByKey(activity, k)
+                            activity.applyAppThemeEverywhere()
+                        } else {
+                            prefs.edit().putString(key, k).commit()
+                        }
                         paintChips()
                         refreshPreview()
                         onChanged()
@@ -806,30 +947,60 @@ object SmartHomeScreen {
             })
         }
 
-        addRow("Theme", "home_th", "base", listOf("base" to "Obsidian Pearl", "neon" to "Cyber Neon", "classic" to "Classic Gold", "modern" to "Modern Aurora"))
-        addRow("Clock Style", "home_tm", "thin", listOf("thin" to "Thin", "bold" to "Bold", "serif" to "Classic Serif", "neon" to "Neon Glow", "card" to "Glass Card"))
-        addRow("Box Style", "home_bx", "box", listOf("box" to "Full Border", "line" to "Bottom Line"))
-        addRow("Button Style", "home_bt", "fill", listOf("fill" to "Solid", "out" to "Outline"))
-        addRow("Layout", "home_ly", "bot", listOf("bot" to "Bottom", "mid" to "Center", "card" to "Wrapped Card"))
-        addRow("Drawer View", "home_dr", "c4", listOf("c3" to "3-Column", "c4" to "4-Column", "lst" to "List View"))
+        addRow(if (isBn) "থিম" else "Theme", "home_th", "base", listOf("base" to "Obsidian Pearl", "neon" to "Cyber Neon", "classic" to "Classic Gold", "modern" to "Modern Aurora"))
+        addRow(if (isBn) "ঘড়ির স্টাইল" else "Clock Style", "home_tm", "thin", listOf("thin" to "Thin", "bold" to "Bold", "serif" to "Classic Serif", "neon" to "Neon Glow", "card" to "Glass Card"))
+        addRow(if (isBn) "বক্স স্টাইল" else "Box Style", "home_bx", "box", listOf("box" to "Full Border", "line" to "Bottom Line"))
+        addRow(if (isBn) "বাটন স্টাইল" else "Button Style", "home_bt", "fill", listOf("fill" to "Solid", "out" to "Outline"))
+        addRow(if (isBn) "লেআউট" else "Layout", "home_ly", "bot", listOf("bot" to "Bottom", "mid" to "Center", "card" to "Wrapped Card"))
+        addRow(if (isBn) "ড্রয়ার ভিউ" else "Drawer View", "home_dr", "c4", listOf("c3" to "3-Column", "c4" to "4-Column", "lst" to "List View"))
 
-        card.addView(TextView(activity).apply {
-            text = "Pick Gallery Photo"
+        val wallRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = (10 * d).toInt()
+            }
+        }
+        wallRow.addView(TextView(activity).apply {
+            text = if (isBn) "গ্যালারি ছবি" else "Gallery Photo"
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#F3EBDA"))
+            setTextColor(pal.accent)
             setPadding(0, (10 * d).toInt(), 0, (10 * d).toInt())
-            background = SmartProFeatures.makeMinimalCard("#1B2230", 99f, "#33FFFFFF")
+            background = SmartProFeatures.makeCard(pal.card, 99 * d, pal.border, (1 * d).toInt())
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener { dlg.dismiss(); onPickWallpaper() }
         })
+        if (File(activity.filesDir, "home_wallpaper.jpg").exists()) {
+            wallRow.addView(TextView(activity).apply {
+                text = if (isBn) "ওয়ালপেপার মুছুন" else "Clear Photo"
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor("#F87171"))
+                setPadding(0, (10 * d).toInt(), 0, (10 * d).toInt())
+                background = SmartProFeatures.makeCard(Color.parseColor("#18F87171"), 99 * d, Color.parseColor("#44F87171"), (1 * d).toInt())
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = (6 * d).toInt()
+                }
+                setOnClickListener {
+                    File(activity.filesDir, "home_wallpaper.jpg").delete()
+                    cachedWall = null
+                    cachedWallStamp = -1L
+                    onChanged()
+                    dlg.dismiss()
+                }
+            })
+        }
+        card.addView(wallRow)
+
         card.addView(TextView(activity).apply {
-            text = "App Settings (PIN, Cloud, Language)"
+            text = if (isBn) "অ্যাপ সেটিংস (PIN, ক্লাউড, ব্রাউজার)" else "App Settings (PIN, Cloud, Browser)"
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#141519"))
+            setTextColor(pal.accentText)
             setPadding(0, (10 * d).toInt(), 0, (10 * d).toInt())
-            background = SmartOverlayManager.champagnePill(99f)
+            background = SmartProFeatures.makeAccentPill(activity, 99 * d)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = (8 * d).toInt()
+            }
             setOnClickListener {
                 dlg.dismiss()
-                val isBn = prefs.getString("lang", "en") == "bn"
                 SmartProFeatures.showGlobalHomeSettings(activity, isBn, onPickWallpaper, onChanged)
             }
         })

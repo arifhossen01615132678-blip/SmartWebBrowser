@@ -55,7 +55,6 @@
 </style>
 </head>
 <body>
-<!-- লগইন / ক্লাউড সিঙ্ক স্ক্রিন -->
 <div id="authScreen" class="modal-card" style="margin: 40px auto;">
   <div class="m-head"><span>☁️ Smart Note Cloud Sync</span></div>
   <p style="font-size:12px;color:var(--muted);margin-bottom:10px;">ক্লাউড ব্যাকআপ ও লাইভ গ্রুপের জন্য লগইন করুন অথবা অফলাইনে চালান</p>
@@ -65,7 +64,6 @@
   <button class="btn-pill" style="width:100%;padding:9px;" onclick="enterOffline()">Offline Mode (লগইন ছাড়াই চালান)</button>
 </div>
 
-<!-- মূল ওয়ার্কস্পেস -->
 <div id="appScreen" class="hidden">
   <div class="header">
     <div style="display:flex;align-items:center;gap:6px;">
@@ -80,7 +78,6 @@
     </div>
   </div>
 
-  <!-- ফোল্ডার লিস্ট ভিউ -->
   <div id="foldersView">
     <div class="stats-bar">
       <span>🔥 আজকের কাজ:</span>
@@ -96,7 +93,6 @@
     <div id="foldersGrid" class="folder-grid"></div>
   </div>
 
-  <!-- ফোল্ডারের ভেতরের আইটেম ভিউ -->
   <div id="itemsView" class="hidden">
     <div class="stats-bar">
       <span id="stTotal">মোট: 0</span>
@@ -129,7 +125,6 @@
   </div>
 </div>
 
-<!-- Smart Data Tools Modal -->
 <div id="toolsModal" class="modal-bg" onclick="if(event.target===this)closeModal('toolsModal')">
   <div class="modal-card">
     <div class="m-head"><span>✨ Smart Data Tools</span><button class="btn-pill btn-red" onclick="closeModal('toolsModal')">✕</button></div>
@@ -150,7 +145,6 @@
   </div>
 </div>
 
-<!-- Live Group Modal -->
 <div id="groupModal" class="modal-bg" onclick="if(event.target===this)closeModal('groupModal')">
   <div class="modal-card">
     <div class="m-head"><span>🌐 অনলাইন লাইভ গ্রুপ</span><button class="btn-pill btn-red" onclick="closeModal('groupModal')">✕</button></div>
@@ -161,14 +155,13 @@
   </div>
 </div>
 
-<!-- Settings & Backup Modal -->
 <div id="settingsModal" class="modal-bg" onclick="if(event.target===this)closeModal('settingsModal')">
   <div class="modal-card">
     <div class="m-head"><span>⚙ সেটিংস ও ব্যাকআপ</span><button class="btn-pill btn-red" onclick="closeModal('settingsModal')">✕</button></div>
     <p id="lblCloudEmail" style="font-size:12px;color:var(--muted);margin-bottom:10px;">☁️ Offline Mode</p>
     <div class="row-inp">
-      <select id="selFont" onchange="applyAppearance()"><option value="">1. Bold Sans</option><option value="font-serif">2. Classic Serif</option><option value="font-mono">3. Code Mono</option></select>
-      <select id="selTheme" onchange="applyAppearance()"><option value="">Dark</option><option value="theme-oled">OLED Black</option><option value="theme-slate">Slate Blue</option></select>
+      <select id="selFont" onchange="applyAppearance(false)"><option value="">1. Bold Sans</option><option value="font-serif">2. Classic Serif</option><option value="font-mono">3. Code Mono</option></select>
+      <select id="selTheme" onchange="applyAppearance(false)"><option value="">Dark</option><option value="theme-oled">OLED Black</option><option value="theme-slate">Slate Blue</option></select>
     </div>
     <div class="row-inp">
       <button class="btn-pill btn-green" style="flex:1;padding:9px;" onclick="backupJson()">⬇ Backup</button>
@@ -184,6 +177,7 @@ let notes = JSON.parse(localStorage.getItem('sn_notes') || '[]');
 let activeFolderId = null, showSecret = false, filterMode = 'all', selectMode = false;
 let selectedIds = new Set(), lastCopiedIdx = -1, currentTool = 'clean', collapsedBoxes = new Set();
 let uKey = localStorage.getItem('sn_ukey') || '', isOffline = localStorage.getItem('sn_offline') === '1';
+let liveRoomTimer = null, activeRoomPath = '';
 
 function init() {
   applyAppearance(true);
@@ -215,7 +209,12 @@ async function cloudLogin() {
     } else {
       const saved = data.profile?.pass || '';
       if (saved && saved !== hash && saved !== pass) return alert('পাসওয়ার্ড ভুল!');
-      if (Array.isArray(data.notes)) { notes = data.notes; saveLocal(); }
+      if (Array.isArray(data.notes)) {
+        const localMap = new Map(notes.map(f => [f.id, f]));
+        data.notes.forEach(cf => { if (!localMap.has(cf.id)) localMap.set(cf.id, cf); });
+        notes = Array.from(localMap.values());
+        saveLocal();
+      }
     }
     uKey = key; localStorage.setItem('sn_ukey', key); localStorage.setItem('sn_email', email);
     init();
@@ -230,7 +229,13 @@ async function pullCloud() {
   try {
     const r = await fetch(`${FB_URL}/users/${uKey}/notes.json`);
     const d = await r.json();
-    if (Array.isArray(d)) { notes = d; saveLocal(); activeFolderId ? renderItems() : renderFolders(); }
+    if (Array.isArray(d)) {
+      const localMap = new Map(notes.map(f => [f.id, f]));
+      d.forEach(cf => { if (!localMap.has(cf.id)) localMap.set(cf.id, cf); });
+      notes = Array.from(localMap.values());
+      saveLocal();
+      activeFolderId ? renderItems() : renderFolders();
+    }
   } catch (e) {}
 }
 
@@ -238,6 +243,9 @@ function saveLocal() { localStorage.setItem('sn_notes', JSON.stringify(notes)); 
 function syncAll() {
   saveLocal();
   if (uKey) fetch(`${FB_URL}/users/${uKey}/notes.json`, { method: 'PUT', body: JSON.stringify(notes) }).catch(()=>{});
+  if (activeRoomPath) {
+    fetch(activeRoomPath.replace('.json', '/notes.json'), { method: 'PUT', body: JSON.stringify(notes) }).catch(()=>{});
+  }
 }
 
 function createFolder() {
@@ -292,6 +300,7 @@ function folderOpt(id) {
   else if (act === '3' && confirm('ফোল্ডারটি মুছে ফেলবেন?')) notes = notes.filter(x => x.id !== id);
   syncAll(); renderFolders();
 }
+
 function openFolder(id) {
   activeFolderId = id; lastCopiedIdx = -1; selectMode = false; selectedIds.clear();
   const f = notes.find(x => x.id === id); if (!f) return;
@@ -446,19 +455,66 @@ function runSmartTool() {
 }
 function copyToolOutput() { sendCopyToAndroid(document.getElementById('toolInput').value); alert('কপি হয়েছে!'); }
 
-function joinLiveRoom() {
-  const room = document.getElementById('grpRoomId').value.trim();
-  if (!room) return;
-  document.getElementById('liveRoomStatus').innerText = '✓ Room #' + room + ' কানেক্টেড!';
+async function joinLiveRoom() {
+  const uname = (document.getElementById('grpUserName').value || 'User').trim();
+  const room = document.getElementById('grpRoomId').value.trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+  const pass = document.getElementById('grpRoomPass').value.trim();
+  if (!room) return alert('Room ID দিন');
+  const st = document.getElementById('liveRoomStatus');
+  st.innerText = 'কানেক্ট হচ্ছে...';
+  try {
+    const path = `${FB_URL}/live_rooms/${room}.json`;
+    const r = await fetch(path);
+    const data = await r.json();
+    const passHash = pass ? await sha256(pass) : '';
+    if (!data) {
+      await fetch(path, { method: 'PUT', body: JSON.stringify({ passHash, owner: uname, notes }) });
+    } else if (data.passHash && data.passHash !== passHash) {
+      st.style.color = 'var(--red)';
+      st.innerText = 'Passcode ভুল!';
+      return;
+    } else if (Array.isArray(data.notes)) {
+      const map = new Map(notes.map(f => [f.id, f]));
+      data.notes.forEach(rf => map.set(rf.id, rf));
+      notes = Array.from(map.values());
+      saveLocal();
+      activeFolderId ? renderItems() : renderFolders();
+    }
+    activeRoomPath = path;
+    st.style.color = 'var(--green)';
+    st.innerText = `✓ Room #${room} (${uname}) লাইভ সিঙ্ক চালু!`;
+    if (liveRoomTimer) clearInterval(liveRoomTimer);
+    liveRoomTimer = setInterval(async () => {
+      if (!activeRoomPath) return;
+      try {
+        const res = await fetch(`${activeRoomPath.replace('.json', '/notes.json')}`);
+        const remote = await res.json();
+        if (Array.isArray(remote) && JSON.stringify(notes) !== JSON.stringify(remote)) {
+          notes = remote;
+          saveLocal();
+          activeFolderId ? renderItems() : renderFolders();
+        }
+      } catch (e) {}
+    }, 4000);
+  } catch (e) {
+    st.style.color = 'var(--red)';
+    st.innerText = 'নেটওয়ার্ক এরর!';
+  }
 }
 
 function openSettings() { openModal('settingsModal'); }
-function applyAppearance(skipSave) {
-  const f = document.getElementById('selFont').value || localStorage.getItem('sn_font') || '';
-  const t = document.getElementById('selTheme').value || localStorage.getItem('sn_theme') || '';
-  document.getElementById('selFont').value = f; document.getElementById('selTheme').value = t;
+function applyAppearance(isInitLoad) {
+  const fSel = document.getElementById('selFont');
+  const tSel = document.getElementById('selTheme');
+  const f = isInitLoad ? (localStorage.getItem('sn_font') || '') : fSel.value;
+  const t = isInitLoad ? (localStorage.getItem('sn_theme') || '') : tSel.value;
+  fSel.value = f;
+  tSel.value = t;
   document.body.className = [f, t].filter(Boolean).join(' ');
-  if (!skipSave) { localStorage.setItem('sn_font', f); localStorage.setItem('sn_theme', t); }
+  if (!isInitLoad) {
+    localStorage.setItem('sn_font', f);
+    localStorage.setItem('sn_theme', t);
+  }
 }
 function backupJson() { sendCopyToAndroid(JSON.stringify(notes)); alert('JSON ব্যাকআপ ক্লিপবোর্ডে কপি হয়েছে!'); }
 function restoreJsonPrompt() {
@@ -469,6 +525,21 @@ function setPasscodePrompt() { const p = prompt('নতুন সিক্রে
 function openModal(id) { document.getElementById(id).style.display = 'flex'; }
 function closeModal(id) { document.getElementById(id).style.display = 'none'; }
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+window.onAndroidBack = function() {
+  const modals = ['toolsModal', 'groupModal', 'settingsModal'];
+  for (const id of modals) {
+    const el = document.getElementById(id);
+    if (el && el.style.display === 'flex') {
+      el.style.display = 'none';
+      return 'handled';
+    }
+  }
+  if (activeFolderId) {
+    closeFolder();
+    return 'handled';
+  }
+  return 'exit';
+};
 init();
 </script>
 </body>

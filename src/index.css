@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #090c13;
+    color: #f3f2ee;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@keyframes pin-shake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  22% {
+    transform: translateX(-9px);
+  }
+  48% {
+    transform: translateX(9px);
+  }
+  74% {
+    transform: translateX(-5px);
+  }
+}
+
+@keyframes splash-slide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes overlay-bar {
+  0% {
+    transform: translateX(-105%);
+  }
+  100% {
+    transform: translateX(225%);
+  }
+}
+
+.animate-pin-shake {
+  animation: pin-shake 0.34s ease;
+}
+
+.animate-splash-slide {
+  animation: splash-slide 1.85s ease-in-out forwards;
+}
+
+.animate-overlay-bar {
+  animation: overlay-bar 1.1s linear infinite;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

@@ -8,6 +8,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
@@ -16,6 +17,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.Window
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -29,12 +31,15 @@ import java.util.Locale
 
 object SmartDockAndRecents {
     private const val PREF = "smartweb_pro_prefs"
+    private var dockStyleRef: (() -> Unit)? = null
+    private var dockVisRef: ((Boolean) -> Unit)? = null
 
     data class RecentEntry(
         val id: String,
         val name: String,
         val url: String,
         var locked: Boolean,
+        val isWebApp: Boolean,
         val thumb: Bitmap?
     )
 
@@ -88,10 +93,10 @@ object SmartDockAndRecents {
         "icons" to "Icons Only",
         "box" to "Sleek Box",
         "rim" to "Double Rim",
-        "glow" to "Champagne Glow",
+        "glow" to "Theme Glow",
         "split" to "Split Capsule",
         "frost" to "Frosted Bar",
-        "neon" to "Neon Edge",
+        "neon" to "Accent Edge",
         "ribbon" to "Glass Ribbon"
     )
 
@@ -109,10 +114,26 @@ object SmartDockAndRecents {
         cv.drawPath(PathParser.createPathFromPathData(pathData), p)
         return BitmapDrawable(ctx.resources, bmp)
     }
+
+    fun isDockHidden(context: Context): Boolean =
+        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).getBoolean("dock_hidden", false)
+
+    fun refreshDock() {
+        dockStyleRef?.invoke()
+    }
+
+    fun estimatedDockClearancePx(context: Context): Int {
+        if (isDockHidden(context)) return 0
+        val d = context.resources.displayMetrics.density
+        val bh = context.getSharedPreferences(PREF, Context.MODE_PRIVATE).getInt("dock_bh_int", 6).coerceIn(2, 22)
+        return ((48 + bh * 2 + 6) * d).toInt()
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     fun attachDock(
         activity: Activity,
         root: FrameLayout,
+        onDockVisibilityChanged: (visible: Boolean) -> Unit,
         onAction: (String) -> Unit
     ): View {
         val prefs = activity.getSharedPreferences(PREF, Context.MODE_PRIVATE)
@@ -138,6 +159,7 @@ object SmartDockAndRecents {
         }
 
         fun applyDockStyle() {
+            val pal = SmartProFeatures.palette(activity)
             val bh = prefs.getInt("dock_bh_int", 6).coerceIn(2, 22)
             val bw = prefs.getInt("dock_bw_int", 92).coerceIn(58, 98)
             val ic = prefs.getString("dock_ic", "classic") ?: "classic"
@@ -151,51 +173,51 @@ object SmartDockAndRecents {
                 "icons", "split" -> ColorDrawable(Color.TRANSPARENT)
                 "box" -> GradientDrawable().apply {
                     cornerRadius = 14 * d
-                    setColor(Color.parseColor("#8F101218"))
-                    setStroke((1 * d).toInt(), Color.parseColor("#6BFFFFFF"))
+                    setColor(pal.surface)
+                    setStroke((1 * d).toInt(), pal.border)
                 }
                 "rim" -> GradientDrawable().apply {
                     cornerRadius = 99 * d
-                    setColor(Color.parseColor("#99101218"))
-                    setStroke((2 * d).toInt(), Color.parseColor("#94F3EBDA"))
+                    setColor(pal.surface)
+                    setStroke((2 * d).toInt(), pal.accent)
                 }
                 "glow" -> GradientDrawable().apply {
                     cornerRadius = 99 * d
-                    setColor(Color.parseColor("#A3181614"))
-                    setStroke((1.5f * d).toInt(), Color.parseColor("#ADF3EBDA"))
+                    setColor(pal.surface)
+                    setStroke((1.5f * d).toInt(), pal.accentEnd)
                 }
                 "frost" -> GradientDrawable(
                     GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(Color.parseColor("#38FFFFFF"), Color.parseColor("#7A181C26"))
+                    intArrayOf(pal.card, pal.surface)
                 ).apply {
                     cornerRadius = 99 * d
-                    setStroke((1 * d).toInt(), Color.parseColor("#94FFFFFF"))
+                    setStroke((1 * d).toInt(), pal.border)
                 }
                 "neon" -> GradientDrawable().apply {
                     cornerRadius = 99 * d
-                    setColor(Color.parseColor("#B80C1018"))
-                    setStroke((1.5f * d).toInt(), Color.parseColor("#BF5EEAD4"))
+                    setColor(pal.bgBottom)
+                    setStroke((1.6f * d).toInt(), pal.accent)
                 }
                 "ribbon" -> GradientDrawable(
                     GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(Color.parseColor("#B81E1A18"), Color.parseColor("#A3121620"))
+                    intArrayOf(pal.bgTop, pal.surface)
                 ).apply {
                     cornerRadii = floatArrayOf(22 * d, 22 * d, 8 * d, 8 * d, 22 * d, 22 * d, 8 * d, 8 * d)
-                    setStroke((1 * d).toInt(), Color.parseColor("#80F3EBDA"))
+                    setStroke((1 * d).toInt(), pal.border)
                 }
                 else -> GradientDrawable().apply {
                     cornerRadius = 99 * d
-                    setColor(Color.parseColor("#8F101218"))
-                    setStroke((1 * d).toInt(), Color.parseColor("#6BFFFFFF"))
+                    setColor(pal.surface)
+                    setStroke((1 * d).toInt(), pal.border)
                 }
             }
             val paths = iconPacks[ic]?.second ?: iconPacks["classic"]!!.second
             btnViews.forEachIndexed { idx, iv ->
-                iv.setImageDrawable(vectorDrawable(activity, paths[idx], Color.WHITE))
+                iv.setImageDrawable(vectorDrawable(activity, paths[idx], pal.textPrimary))
                 iv.background = GradientDrawable().apply {
                     cornerRadius = (if (br == "split") 13 else 99) * d
-                    setColor(Color.parseColor(if (br == "split") "#A3101218" else "#73101218"))
-                    setStroke((1 * d).toInt(), Color.parseColor("#6BFFFFFF"))
+                    setColor(if (br == "split") pal.surface else pal.card)
+                    setStroke((1 * d).toInt(), pal.border)
                 }
             }
             edgeHandle.background = GradientDrawable().apply {
@@ -205,26 +227,38 @@ object SmartDockAndRecents {
                 } else {
                     floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
                 }
-                setColor(Color.parseColor("#E0F3EBDA"))
-                setStroke((1 * d).toInt(), Color.parseColor("#85FFFFFF"))
+                setColor(pal.accent)
+                setStroke((1 * d).toInt(), pal.border)
             }
             val maxW = (root.width.takeIf { it > 0 } ?: screenW) - (7 * d).toInt()
-            edgeHandle.x = if (sd == "left") 0f else maxW.toFloat()
-            if (edgeHandle.y <= 0f) {
-                edgeHandle.y = activity.resources.displayMetrics.heightPixels * 0.72f
-            }
+            edgeHandle.x = if (sd == "left") 0f else maxW.toFloat().coerceAtLeast(0f)
+            val savedY = prefs.getFloat("dock_edge_y", -1f)
+            edgeHandle.y = if (savedY > 0f) savedY else activity.resources.displayMetrics.heightPixels * 0.72f
         }
+
+        dockStyleRef = { applyDockStyle() }
+        dockVisRef = { visible ->
+            prefs.edit().putBoolean("dock_hidden", !visible).commit()
+            if (visible) {
+                edgeHandle.visibility = View.GONE
+                dockWrap.visibility = View.VISIBLE
+            } else {
+                dockWrap.visibility = View.GONE
+                edgeHandle.visibility = View.VISIBLE
+            }
+            onDockVisibilityChanged(visible)
+        }
+
         edgeHandle.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             val curSide = prefs.getString("dock_sd", "right") ?: "right"
             val w = (root.width.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels) - v.width
             v.x = if (curSide == "left") 0f else w.toFloat().coerceAtLeast(0f)
-            val cursorY = activity.resources.displayMetrics.heightPixels * 0.42f
-            if (Math.abs(v.y - cursorY) < 76f * d) {
-                v.y = (cursorY + 80f * d).coerceAtMost(
-                    (root.height - v.height - 16f * d).coerceAtLeast(16f * d)
-                )
+            val maxH = (root.height - v.height - 16f * d).coerceAtLeast(16f * d)
+            if (v.y < 16f * d || v.y > maxH) {
+                v.y = v.y.coerceIn(16f * d, maxH)
             }
         }
+
         actions.forEachIndexed { idx, act ->
             val btn = ImageView(activity).apply {
                 val sz = (40 * d).toInt()
@@ -235,7 +269,10 @@ object SmartDockAndRecents {
             val holdRun = Runnable {
                 if (act != "hide") {
                     held = true
-                    showBarSettingsDialog(activity) { applyDockStyle() }
+                    showBarSettingsDialog(activity) {
+                        applyDockStyle()
+                        onDockVisibilityChanged(!isDockHidden(activity))
+                    }
                 }
             }
             btn.setOnTouchListener { v, ev ->
@@ -255,8 +292,7 @@ object SmartDockAndRecents {
                         v.scaleY = 1f
                         if (!held) {
                             if (act == "hide") {
-                                dockWrap.visibility = View.GONE
-                                edgeHandle.visibility = View.VISIBLE
+                                dockVisRef?.invoke(false)
                             } else {
                                 onAction(act)
                             }
@@ -297,15 +333,16 @@ object SmartDockAndRecents {
                         val maxH = (root.height - v.height - (16 * d)).coerceAtLeast(16f)
                         v.y = (startY + (ev.rawY - sy)).coerceIn(16f * d, maxH)
                         val newSide = if (ev.rawX < root.width / 2f) "left" else "right"
-                        prefs.edit().putString("dock_sd", newSide).apply()
+                        prefs.edit().putString("dock_sd", newSide).putFloat("dock_edge_y", v.y).apply()
                         applyDockStyle()
                     }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) {
-                        v.visibility = View.GONE
-                        dockWrap.visibility = View.VISIBLE
+                    if (moved) {
+                        prefs.edit().putFloat("dock_edge_y", v.y).commit()
+                    } else {
+                        dockVisRef?.invoke(true)
                     }
                     true
                 }
@@ -319,8 +356,19 @@ object SmartDockAndRecents {
         return dockWrap
     }
 
+    fun syncDockVisibility(activity: Context, showDockForScreen: Boolean) {
+        if (!showDockForScreen) {
+            dockVisRef?.invoke(false)
+            return
+        }
+        val hidden = isDockHidden(activity)
+        dockVisRef?.invoke(!hidden)
+    }
+
     fun showBarSettingsDialog(activity: Activity, onChanged: () -> Unit) {
         val prefs = activity.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val pal = SmartProFeatures.palette(activity)
+        val isBn = SmartProFeatures.isBn(activity)
         val d = activity.resources.displayMetrics.density
         val dlg = Dialog(activity)
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -328,7 +376,7 @@ object SmartDockAndRecents {
 
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = SmartOverlayManager.glassCard("#F20E1015", 22f, "#28FFFFFF")
+            background = SmartProFeatures.makeCard(pal.surface, 22 * d, pal.border, (1.2f * d).toInt())
             setPadding((14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt())
         }
         val hdr = LinearLayout(activity).apply {
@@ -337,25 +385,25 @@ object SmartDockAndRecents {
             setPadding(0, 0, 0, (10 * d).toInt())
         }
         hdr.addView(TextView(activity).apply {
-            text = "Bar Settings"
-            setTextColor(Color.parseColor("#F3EBDA"))
+            text = if (isBn) "ডক বার সেটিংস" else "Bar Settings"
+            setTextColor(pal.accent)
             textSize = 15.5f
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
         hdr.addView(TextView(activity).apply {
             text = "Done"
-            setTextColor(Color.parseColor("#F3F2EE"))
+            setTextColor(pal.accentText)
             textSize = 12f
             setPadding((12 * d).toInt(), (6 * d).toInt(), (12 * d).toInt(), (6 * d).toInt())
-            background = SmartProFeatures.makeMinimalCard("#14FFFFFF", 99f, "#38FFFFFF")
+            background = SmartProFeatures.makeAccentPill(activity, 99 * d)
             setOnClickListener { dlg.dismiss() }
         })
         card.addView(hdr)
 
         val curH = prefs.getInt("dock_bh_int", 6).coerceIn(2, 22)
         val lblH = TextView(activity).apply {
-            text = "Height: ${curH}px"
-            setTextColor(Color.parseColor("#DCDAD3"))
+            text = if (isBn) "উচ্চতা: ${curH}px" else "Height: ${curH}px"
+            setTextColor(pal.textPrimary)
             textSize = 12f
         }
         val sbH = SeekBar(activity).apply {
@@ -364,8 +412,8 @@ object SmartDockAndRecents {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, p: Int, fromUser: Boolean) {
                     val v = p + 2
-                    lblH.text = "Height: ${v}px"
-                    prefs.edit().putInt("dock_bh_int", v).apply()
+                    lblH.text = if (isBn) "উচ্চতা: ${v}px" else "Height: ${v}px"
+                    prefs.edit().putInt("dock_bh_int", v).commit()
                     onChanged()
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
@@ -374,8 +422,8 @@ object SmartDockAndRecents {
         }
         val curW = prefs.getInt("dock_bw_int", 92).coerceIn(58, 98)
         val lblW = TextView(activity).apply {
-            text = "Width: $curW%"
-            setTextColor(Color.parseColor("#DCDAD3"))
+            text = if (isBn) "প্রস্থ: $curW%" else "Width: $curW%"
+            setTextColor(pal.textPrimary)
             textSize = 12f
         }
         val sbW = SeekBar(activity).apply {
@@ -384,8 +432,8 @@ object SmartDockAndRecents {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, p: Int, fromUser: Boolean) {
                     val v = p + 58
-                    lblW.text = "Width: $v%"
-                    prefs.edit().putInt("dock_bw_int", v).apply()
+                    lblW.text = if (isBn) "প্রস্থ: $v%" else "Width: $v%"
+                    prefs.edit().putInt("dock_bw_int", v).commit()
                     onChanged()
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
@@ -396,6 +444,7 @@ object SmartDockAndRecents {
         card.addView(sbH)
         card.addView(lblW)
         card.addView(sbW)
+
         fun addChipSection(
             title: String,
             options: List<Pair<String, String>>,
@@ -404,7 +453,7 @@ object SmartDockAndRecents {
         ) {
             card.addView(TextView(activity).apply {
                 text = title
-                setTextColor(Color.parseColor("#F3EBDA"))
+                setTextColor(pal.accent)
                 textSize = 12.5f
                 setPadding(0, (10 * d).toInt(), 0, (6 * d).toInt())
             })
@@ -414,9 +463,9 @@ object SmartDockAndRecents {
                 val active = prefs.getString(prefKey, defVal) ?: defVal
                 chips.forEach { (k, tv) ->
                     val sel = k == active
-                    tv.setTextColor(Color.parseColor(if (sel) "#141519" else "#DCDAD3"))
-                    tv.background = if (sel) SmartOverlayManager.champagnePill(99f)
-                    else SmartProFeatures.makeMinimalCard("#14FFFFFF", 99f, "#24FFFFFF")
+                    tv.setTextColor(if (sel) pal.accentText else pal.textSecondary)
+                    tv.background = if (sel) SmartProFeatures.makeAccentPill(activity, 99 * d)
+                    else SmartProFeatures.makeCard(pal.card, 99 * d, pal.border, (1 * d).toInt())
                 }
             }
             options.forEach { (k, label) ->
@@ -429,7 +478,7 @@ object SmartDockAndRecents {
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { marginEnd = (6 * d).toInt() }
                     setOnClickListener {
-                        prefs.edit().putString(prefKey, k).apply()
+                        prefs.edit().putString(prefKey, k).commit()
                         paintChips()
                         onChanged()
                     }
@@ -444,11 +493,11 @@ object SmartDockAndRecents {
             })
         }
 
-        addChipSection("Icon Style", iconPacks.map { it.key to it.value.first }, "dock_ic", "classic")
-        addChipSection("Bar Style", barStyles, "dock_br", "pill")
+        addChipSection(if (isBn) "আইকন স্টাইল" else "Icon Style", iconPacks.map { it.key to it.value.first }, "dock_ic", "classic")
+        addChipSection(if (isBn) "বার স্টাইল" else "Bar Style", barStyles, "dock_br", "pill")
         addChipSection(
-            "Navigation Edge",
-            listOf("left" to "Left Edge Line", "right" to "Right Edge Line"),
+            if (isBn) "এজ লাইন অবস্থান" else "Navigation Edge",
+            listOf("left" to if (isBn) "বাম পাশে" else "Left Edge", "right" to if (isBn) "ডান পাশে" else "Right Edge"),
             "dock_sd",
             "right"
         )
@@ -460,6 +509,7 @@ object SmartDockAndRecents {
         )
         dlg.show()
     }
+
     @SuppressLint("ClickableViewAccessibility")
     fun buildRecentsView(
         activity: Activity,
@@ -469,9 +519,14 @@ object SmartDockAndRecents {
         onCloseOne: (String) -> Unit,
         onClearUnlocked: () -> Unit
     ): View {
+        val pal = SmartProFeatures.palette(activity)
+        val isBn = SmartProFeatures.isBn(activity)
         val d = activity.resources.displayMetrics.density
         val wrap = FrameLayout(activity).apply {
-            setBackgroundColor(Color.parseColor("#EB0A0D14"))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(pal.bgTop, pal.bgBottom)
+            )
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -482,8 +537,8 @@ object SmartDockAndRecents {
         val free = String.format(Locale.US, "%.1f", mi.availMem / (1024.0 * 1024.0 * 1024.0))
         val total = String.format(Locale.US, "%.1f", mi.totalMem / (1024.0 * 1024.0 * 1024.0))
         wrap.addView(TextView(activity).apply {
-            text = "$free GB of $total GB available"
-            setTextColor(Color.parseColor("#B8F3F2EE"))
+            text = if (isBn) "$free GB / $total GB খালি" else "$free GB of $total GB available"
+            setTextColor(pal.textSecondary)
             textSize = 12f
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -495,17 +550,17 @@ object SmartDockAndRecents {
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((52 * d).toInt(), (42 * d).toInt(), (52 * d).toInt(), (72 * d).toInt())
+            setPadding((42 * d).toInt(), (42 * d).toInt(), (42 * d).toInt(), (72 * d).toInt())
         }
         val cardW = (activity.resources.displayMetrics.widthPixels * 0.58f)
             .toInt().coerceAtMost((250 * d).toInt())
-        val cardH = (cardW * 19f / 9f)
-            .toInt().coerceAtMost((activity.resources.displayMetrics.heightPixels * 0.60f).toInt())
+        val cardH = (cardW * 18.5f / 9f)
+            .toInt().coerceAtMost((activity.resources.displayMetrics.heightPixels * 0.58f).toInt())
 
         if (entries.isEmpty()) {
             wrap.addView(TextView(activity).apply {
-                text = "No recent tabs"
-                setTextColor(Color.parseColor("#8CF3F2EE"))
+                text = if (isBn) "কোনো রিসেন্ট অ্যাপ বা ট্যাব নেই" else "No recent tabs or WebApps"
+                setTextColor(pal.textSecondary)
                 textSize = 14f
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -523,22 +578,27 @@ object SmartDockAndRecents {
                     ).apply { marginEnd = (16 * d).toInt() }
                 }
                 val badge = item.name.trim().take(1).uppercase(Locale.US).ifEmpty { "W" }
+                val kindTag = if (item.isWebApp) "App" else "Tab"
                 col.addView(TextView(activity).apply {
-                    text = "$badge  ${item.name}"
-                    setTextColor(Color.parseColor("#F3F2EE"))
-                    textSize = 13f
+                    text = "$badge • ${item.name}  [$kindTag]"
+                    setTextColor(pal.textPrimary)
+                    textSize = 12.5f
                     maxLines = 1
                     setPadding((4 * d).toInt(), 0, 0, (8 * d).toInt())
                 })
                 val box = FrameLayout(activity).apply {
                     layoutParams = LinearLayout.LayoutParams(cardW, cardH)
-                    background = GradientDrawable().apply {
-                        cornerRadius = 26 * d
-                        setColor(Color.parseColor("#11141C"))
-                        setStroke(
-                            (1.5f * d).toInt(),
-                            Color.parseColor(if (item.locked) "#9EF3EBDA" else "#33FFFFFF")
-                        )
+                    background = SmartProFeatures.makeCard(
+                        pal.surface,
+                        26 * d,
+                        if (item.locked) pal.accent else pal.border,
+                        (1.5f * d).toInt()
+                    )
+                    clipToOutline = true
+                    outlineProvider = object : ViewOutlineProvider() {
+                        override fun getOutline(view: View, outline: Outline) {
+                            outline.setRoundRect(0, 0, view.width, view.height, 26 * d)
+                        }
                     }
                 }
                 if (item.thumb != null) {
@@ -550,25 +610,39 @@ object SmartDockAndRecents {
                             ViewGroup.LayoutParams.MATCH_PARENT
                         )
                     })
+                } else {
+                    box.addView(TextView(activity).apply {
+                        text = item.name
+                        gravity = Gravity.CENTER
+                        setTextColor(pal.textSecondary)
+                        textSize = 14f
+                        setPadding((14 * d).toInt(), 0, (14 * d).toInt(), 0)
+                    })
                 }
                 val pinTv = TextView(activity).apply {
                     text = if (item.locked) "★" else "☆"
                     gravity = Gravity.CENTER
                     textSize = 14f
-                    setTextColor(Color.parseColor(if (item.locked) "#141519" else "#F3F2EE"))
-                    background = if (item.locked) SmartOverlayManager.champagnePill(99f)
-                    else SmartProFeatures.makeMinimalCard("#AD0C0F16", 99f, "#57FFFFFF")
+                    setTextColor(if (item.locked) pal.accentText else pal.textPrimary)
+                    background = if (item.locked) SmartProFeatures.makeAccentPill(activity, 99 * d)
+                    else SmartProFeatures.makeCard(pal.surface, 99 * d, pal.border, (1 * d).toInt())
                     layoutParams = FrameLayout.LayoutParams(
-                        (30 * d).toInt(),
-                        (30 * d).toInt(),
+                        (32 * d).toInt(),
+                        (32 * d).toInt(),
                         Gravity.TOP or Gravity.END
                     ).apply { setMargins(0, (10 * d).toInt(), (10 * d).toInt(), 0) }
                     setOnClickListener {
                         item.locked = !item.locked
                         text = if (item.locked) "★" else "☆"
-                        setTextColor(Color.parseColor(if (item.locked) "#141519" else "#F3F2EE"))
-                        background = if (item.locked) SmartOverlayManager.champagnePill(99f)
-                        else SmartProFeatures.makeMinimalCard("#AD0C0F16", 99f, "#57FFFFFF")
+                        setTextColor(if (item.locked) pal.accentText else pal.textPrimary)
+                        background = if (item.locked) SmartProFeatures.makeAccentPill(activity, 99 * d)
+                        else SmartProFeatures.makeCard(pal.surface, 99 * d, pal.border, (1 * d).toInt())
+                        box.background = SmartProFeatures.makeCard(
+                            pal.surface,
+                            26 * d,
+                            if (item.locked) pal.accent else pal.border,
+                            (1.5f * d).toInt()
+                        )
                         onPin(item.id, item.locked)
                     }
                 }
@@ -617,8 +691,8 @@ object SmartDockAndRecents {
             text = "×"
             gravity = Gravity.CENTER
             textSize = 24f
-            setTextColor(Color.parseColor("#F3F2EE"))
-            background = SmartProFeatures.makeMinimalCard("#1FFFFFFF", 99f, "#38FFFFFF")
+            setTextColor(pal.textPrimary)
+            background = SmartProFeatures.makeCard(pal.surface, 99 * d, pal.border, (1.2f * d).toInt())
             layoutParams = FrameLayout.LayoutParams(
                 (50 * d).toInt(),
                 (50 * d).toInt(),

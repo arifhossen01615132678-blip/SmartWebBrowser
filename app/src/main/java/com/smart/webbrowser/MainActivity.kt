@@ -702,7 +702,7 @@ class MainActivity : AppCompatActivity() {
             } catch (_: Exception) {}
         }.start()
     }
-
+} // end onCreate
     private fun setupBack() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {

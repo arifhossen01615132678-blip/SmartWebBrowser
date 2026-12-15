@@ -126,4 +126,28 @@ object SmartCloudBackup {
             }
         }.start()
     }
+        fun showCloudBackupSheet(
+        activity: Activity,
+        isBn: Boolean,
+        onRestored: () -> Unit = {}
+    ) {
+        val et = android.widget.EditText(activity).apply {
+            hint = if (isBn) "ব্যাকআপ পাসওয়ার্ড লিখুন" else "Enter backup passphrase"
+            isSingleLine = true
+        }
+        android.app.AlertDialog.Builder(activity)
+            .setTitle("Cloud Backup")
+            .setView(et)
+            .setPositiveButton("Backup") { _, _ ->
+                uploadBackup(activity, et.text.toString())
+            }
+            .setNeutralButton("Restore") { _, _ ->
+                restoreBackup(activity, et.text.toString()) { ok ->
+                    if (ok) onRestored()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
 }

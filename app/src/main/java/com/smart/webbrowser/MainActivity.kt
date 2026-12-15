@@ -1107,8 +1107,18 @@ class MainActivity : AppCompatActivity() {
                 val tab = getTab()
                 if (!url.isNullOrBlank()) tab.url = url
                 tab.sniffer?.onPageStarted(view)
+                if (tab.isWebApp && url?.startsWith("file://") != true) {
+                    SmartProFeatures.injectSmartWebScripts(
+                        view,
+                        isWebApp = true,
+                        isDesktop = tab.desktop,
+                        lastCopied = "",
+                        enableZoom = tab.zoomEnabled
+                    )
+                }
                 if (!tab.isWebApp && activeTabId == tab.id) syncBrowserHeader(tab, 15)
             }
+
 
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 val tab = getTab()

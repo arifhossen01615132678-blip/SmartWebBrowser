@@ -109,7 +109,6 @@ object SmartDockAndRecents {
         cv.drawPath(PathParser.createPathFromPathData(pathData), p)
         return BitmapDrawable(ctx.resources, bmp)
     }
-
     @SuppressLint("ClickableViewAccessibility")
     fun attachDock(
         activity: Activity,
@@ -215,6 +214,269 @@ object SmartDockAndRecents {
                 edgeHandle.y = activity.resources.displayMetrics.heightPixels * 0.72f
             }
         }
+        edgeHandle.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            val curSide = prefs.getString("dock_sd", "right") ?: "right"
+            val w = (root.width.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels) - v.width
+            v.x = if (curSide == "left") 0f else w.toFloat().coerceAtLeast(0f)
+            val cursorY = activity.resources.displayMetrics.heightPixels * 0.42f
+            if (Math.abs(v.y - cursorY) < 76f * d) {
+                v.y = (cursorY + 80f * d).coerceAtMost(
+                    (root.height - v.height - 16f * d).coerceAtLeast(16f * d)
+                )
+            }
+        }
+        actions.forEachIndexed { idx, act ->
+            val btn = ImageView(activity).apply {
+                val sz = (40 * d).toInt()
+                setPadding((10 * d).toInt(), (10 * d).toInt(), (10 * d).toInt(), (10 * d).toInt())
+                layoutParams = LinearLayout.LayoutParams(sz, sz)
+            }
+            var held = false
+            val holdRun = Runnable {
+                if (act != "hide") {
+                    held = true
+                    showBarSettingsDialog(activity) { applyDockStyle() }
+                }
+            }
+            btn.setOnTouchListener { v, ev ->
+                when (ev.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        held = false
+                        v.alpha = 0.55f
+                        v.scaleX = 0.92f
+                        v.scaleY = 0.92f
+                        v.postDelayed(holdRun, 450L)
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        v.removeCallbacks(holdRun)
+                        v.alpha = 1f
+                        v.scaleX = 1f
+                        v.scaleY = 1f
+                        if (!held) {
+                            if (act == "hide") {
+                                dockWrap.visibility = View.GONE
+                                edgeHandle.visibility = View.VISIBLE
+                            } else {
+                                onAction(act)
+                            }
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        v.removeCallbacks(holdRun)
+                        v.alpha = 1f
+                        v.scaleX = 1f
+                        v.scaleY = 1f
+                        true
+                    }
+                    else -> true
+                }
+            }
+            btnViews.add(btn)
+            dockRow.addView(btn)
+            if (idx < actions.lastIndex) {
+                dockRow.addView(View(activity).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                })
+            }
+        }
+
+        var sx = 0f
+        var sy = 0f
+        var startY = 0f
+        var moved = false
+        edgeHandle.setOnTouchListener { v, ev ->
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    sx = ev.rawX; sy = ev.rawY; startY = v.y; moved = false; true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (Math.abs(ev.rawX - sx) > 8 || Math.abs(ev.rawY - sy) > 8) moved = true
+                    if (moved) {
+                        val maxH = (root.height - v.height - (16 * d)).coerceAtLeast(16f)
+                        v.y = (startY + (ev.rawY - sy)).coerceIn(16f * d, maxH)
+                        val newSide = if (ev.rawX < root.width / 2f) "left" else "right"
+                        prefs.edit().putString("dock_sd", newSide).apply()
+                        applyDockStyle()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) {
+                        v.visibility = View.GONE
+                        dockWrap.visibility = View.VISIBLE
+                    }
+                    true
+                }
+                else -> true
+            }
+        }
+
+        dockWrap.addView(dockRow)
+        root.addView(edgeHandle)
+        applyDockStyle()
+        return dockWrap
+    }
+
+    fun showBarSettingsDialog(activity: Activity, onChanged: () -> Unit) {
+        val prefs = activity.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val d = activity.resources.displayMetrics.density
+        val dlg = Dialog(activity)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val card = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = SmartOverlayManager.glassCard("#F20E1015", 22f, "#28FFFFFF")
+            setPadding((14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt(), (14 * d).toInt())
+        }
+        val hdr = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, (10 * d).toInt())
+        }
+        hdr.addView(TextView(activity).apply {
+            text = "Bar Settings"
+            setTextColor(Color.parseColor("#F3EBDA"))
+            textSize = 15.5f
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        hdr.addView(TextView(activity).apply {
+            text = "Done"
+            setTextColor(Color.parseColor("#F3F2EE"))
+            textSize = 12f
+            setPadding((12 * d).toInt(), (6 * d).toInt(), (12 * d).toInt(), (6 * d).toInt())
+            background = SmartProFeatures.makeMinimalCard("#14FFFFFF", 99f, "#38FFFFFF")
+            setOnClickListener { dlg.dismiss() }
+        })
+        card.addView(hdr)
+
+        val curH = prefs.getInt("dock_bh_int", 6).coerceIn(2, 22)
+        val lblH = TextView(activity).apply {
+            text = "Height: ${curH}px"
+            setTextColor(Color.parseColor("#DCDAD3"))
+            textSize = 12f
+        }
+        val sbH = SeekBar(activity).apply {
+            max = 20
+            progress = curH - 2
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, p: Int, fromUser: Boolean) {
+                    val v = p + 2
+                    lblH.text = "Height: ${v}px"
+                    prefs.edit().putInt("dock_bh_int", v).apply()
+                    onChanged()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        val curW = prefs.getInt("dock_bw_int", 92).coerceIn(58, 98)
+        val lblW = TextView(activity).apply {
+            text = "Width: $curW%"
+            setTextColor(Color.parseColor("#DCDAD3"))
+            textSize = 12f
+        }
+        val sbW = SeekBar(activity).apply {
+            max = 40
+            progress = curW - 58
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, p: Int, fromUser: Boolean) {
+                    val v = p + 58
+                    lblW.text = "Width: $v%"
+                    prefs.edit().putInt("dock_bw_int", v).apply()
+                    onChanged()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        card.addView(lblH)
+        card.addView(sbH)
+        card.addView(lblW)
+        card.addView(sbW)
+        fun addChipSection(
+            title: String,
+            options: List<Pair<String, String>>,
+            prefKey: String,
+            defVal: String
+        ) {
+            card.addView(TextView(activity).apply {
+                text = title
+                setTextColor(Color.parseColor("#F3EBDA"))
+                textSize = 12.5f
+                setPadding(0, (10 * d).toInt(), 0, (6 * d).toInt())
+            })
+            val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+            val chips = mutableListOf<Pair<String, TextView>>()
+            fun paintChips() {
+                val active = prefs.getString(prefKey, defVal) ?: defVal
+                chips.forEach { (k, tv) ->
+                    val sel = k == active
+                    tv.setTextColor(Color.parseColor(if (sel) "#141519" else "#DCDAD3"))
+                    tv.background = if (sel) SmartOverlayManager.champagnePill(99f)
+                    else SmartProFeatures.makeMinimalCard("#14FFFFFF", 99f, "#24FFFFFF")
+                }
+            }
+            options.forEach { (k, label) ->
+                val chip = TextView(activity).apply {
+                    text = label
+                    textSize = 12f
+                    setPadding((12 * d).toInt(), (7 * d).toInt(), (12 * d).toInt(), (7 * d).toInt())
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginEnd = (6 * d).toInt() }
+                    setOnClickListener {
+                        prefs.edit().putString(prefKey, k).apply()
+                        paintChips()
+                        onChanged()
+                    }
+                }
+                chips.add(k to chip)
+                row.addView(chip)
+            }
+            paintChips()
+            card.addView(HorizontalScrollView(activity).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(row)
+            })
+        }
+
+        addChipSection("Icon Style", iconPacks.map { it.key to it.value.first }, "dock_ic", "classic")
+        addChipSection("Bar Style", barStyles, "dock_br", "pill")
+        addChipSection(
+            "Navigation Edge",
+            listOf("left" to "Left Edge Line", "right" to "Right Edge Line"),
+            "dock_sd",
+            "right"
+        )
+
+        dlg.setContentView(ScrollView(activity).apply { addView(card) })
+        dlg.window?.setLayout(
+            (activity.resources.displayMetrics.widthPixels * 0.90f).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        dlg.show()
+    }
+    @SuppressLint("ClickableViewAccessibility")
+    fun buildRecentsView(
+        activity: Activity,
+        entries: List<RecentEntry>,
+        onOpen: (String) -> Unit,
+        onPin: (String, Boolean) -> Unit,
+        onCloseOne: (String) -> Unit,
+        onClearUnlocked: () -> Unit
+    ): View {
+        val d = activity.resources.displayMetrics.density
+        val wrap = FrameLayout(activity).apply {
+            setBackgroundColor(Color.parseColor("#EB0A0D14"))
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
         val mi = ActivityManager.MemoryInfo()
         (activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mi)
         val free = String.format(Locale.US, "%.1f", mi.availMem / (1024.0 * 1024.0 * 1024.0))
@@ -260,8 +522,9 @@ object SmartDockAndRecents {
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { marginEnd = (16 * d).toInt() }
                 }
+                val badge = item.name.trim().take(1).uppercase(Locale.US).ifEmpty { "W" }
                 col.addView(TextView(activity).apply {
-                    text = item.name
+                    text = "$badge  ${item.name}"
                     setTextColor(Color.parseColor("#F3F2EE"))
                     textSize = 13f
                     maxLines = 1
@@ -317,6 +580,9 @@ object SmartDockAndRecents {
                         MotionEvent.ACTION_DOWN -> { downY = ev.rawY; dy = 0f; true }
                         MotionEvent.ACTION_MOVE -> {
                             val my = ev.rawY - downY
+                            if (my < -10f * d) {
+                                box.parent?.requestDisallowInterceptTouchEvent(true)
+                            }
                             if (my < 0f) {
                                 dy = if (item.locked) my * 0.2f else my
                                 col.translationY = dy

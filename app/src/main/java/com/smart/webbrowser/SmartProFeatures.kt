@@ -528,7 +528,17 @@ object SmartProFeatures {
         }
         val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("×", "0", "OK"))
         rows.forEach { r ->
-            val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+                        val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                }
+            }
+
             r.forEach { key ->
                 val isAct = key == "×" || key == "OK"
                 val btn = TextView(activity).apply {

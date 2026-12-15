@@ -270,9 +270,10 @@ class MainActivity : AppCompatActivity() {
             dockLP.bottomMargin = (4 * d).toInt() + navBottomPx
             dockView.layoutParams = dockLP
         }
-        val activeBottom = if (imeBottomPx > 0) imeBottomPx else (navBottomPx + dockClear)
+                val activeBottom = if (imeBottomPx > 0) imeBottomPx else navBottomPx
         stage.setPadding(0, topInsetPx, 0, activeBottom)
-                root.setBackgroundColor(Color.TRANSPARENT)
+        root.setBackgroundColor(Color.TRANSPARENT)
+
 
     }
 
@@ -494,6 +495,8 @@ class MainActivity : AppCompatActivity() {
                 val active = tabs.firstOrNull { it.id == activeTabId && !it.isWebApp }
                 if (active != null && active.webView.canGoBack()) active.webView.goBack()
             },
+                        onGoHome = { showHome() },
+
             onForward = {
                 val active = tabs.firstOrNull { it.id == activeTabId && !it.isWebApp }
                 if (active != null && active.webView.canGoForward()) active.webView.goForward()
@@ -501,7 +504,8 @@ class MainActivity : AppCompatActivity() {
             onReload = {
                 tabs.firstOrNull { it.id == activeTabId && !it.isWebApp }?.webView?.reload()
             },
-            onOpenTabs = { showRecents() },
+                        onOpenTabs = { showRecents(true) },
+
             onNewTab = { incog ->
                 val engineHome = SmartProFeatures.searchEngines
                     .getOrElse(SmartProFeatures.currentSearchEngine) { SmartProFeatures.searchEngines[0] }
@@ -726,48 +730,55 @@ class MainActivity : AppCompatActivity() {
         SmartDockAndRecents.syncDockVisibility(this, true)
         updateStageInsets()
     }
+    private var prevScreenBeforeRecents = "home"
+    private var prevTabIdBeforeRecents: String? = null
 
-    private fun showRecents() {
+        private fun showRecents(onlyBrowserTabs: Boolean = false) {
+        if (currentScreen != "recents") {
+            prevScreenBeforeRecents = currentScreen
+            prevTabIdBeforeRecents = activeTabId
+        }
         snapshotActiveTab()
         currentScreen = "recents"
         SmartTrackpadOverlay.hideAll(trackpadBox, pointerView)
-        val entries = tabs.map { t ->
-            SmartDockAndRecents.RecentEntry(
-                id = t.id,
-                name = t.name,
-                url = t.url,
-                locked = t.locked,
-                isWebApp = t.isWebApp,
-                thumb = captureThumb(t.webView) ?: t.lastThumb
-            )
+        val filteredTabs = if (onlyBrowserTabs) {
+            tabs.filter { !it.isWebApp }
+        } else {
+            val webApps = tabs.filter { it.isWebApp }
+            val activeBrowser = tabs.firstOrNull { !it.isWebApp && it.id == activeTabId } ?: tabs.firstOrNull { !it.isWebApp }
+            if (activeBrowser != null) listOf(activeBrowser) + webApps else webApps
+        }
+        val entries = filteredTabs.map { t ->
+            val cardName = if (!onlyBrowserTabs && !t.isWebApp) (if (SmartProFeatures.isBn(this)) "ব্রাউজার" else "Browser") else t.name
+            SmartDockAndRecents.RecentEntry(t.id, cardName, t.url, t.locked, t.isWebApp, captureThumb(t.webView) ?: t.lastThumb)
         }
         recentsHost.removeAllViews()
-        recentsHost.addView(
-            SmartDockAndRecents.buildRecentsView(
-                activity = this,
-                entries = entries,
-                onOpen = { id -> tabs.firstOrNull { it.id == id }?.let { showTab(it) } },
-                onPin = { id, locked ->
-                    tabs.firstOrNull { it.id == id }?.locked = locked
-                    persistTabsState()
-                },
-                onCloseOne = { id ->
-                    tabs.firstOrNull { it.id == id }?.webView?.destroy()
-                    tabs.removeAll { it.id == id }
-                    thumbFile(id).delete()
-                    persistTabsState()
-                },
-                onClearUnlocked = {
-                    tabs.filter { !it.locked }.forEach {
-                        it.webView.destroy()
-                        thumbFile(it.id).delete()
-                    }
-                    tabs.removeAll { !it.locked }
-                    persistTabsState()
-                    if (tabs.isEmpty()) showHome() else showRecents()
+        recentsHost.addView(SmartDockAndRecents.buildRecentsView(
+            activity = this, entries = entries,
+            onOpen = { id -> tabs.firstOrNull { it.id == id }?.let { showTab(it) } },
+            onPin = { id, locked -> tabs.firstOrNull { it.id == id }?.locked = locked; persistTabsState() },
+            onCloseOne = { id ->
+                if (!onlyBrowserTabs && tabs.firstOrNull { it.id == id }?.isWebApp == false) {
+                    tabs.filter { !it.isWebApp }.forEach { it.webView?.destroy(); thumbFile(it.id).delete() }
+                    tabs.removeAll { !it.isWebApp }
+                } else {
+                    tabs.firstOrNull { it.id == id }?.webView?.destroy(); tabs.removeAll { it.id == id }; thumbFile(id).delete()
                 }
-            )
-        )
+                persistTabsState(); if (tabs.isEmpty()) showHome() else showRecents(onlyBrowserTabs)
+            },
+            onClearUnlocked = {
+                tabs.filter { !it.locked && (!onlyBrowserTabs || !it.isWebApp) }.forEach { it.webView?.destroy(); thumbFile(it.id).delete() }
+                tabs.removeAll { !it.locked && (!onlyBrowserTabs || !it.isWebApp) }
+                persistTabsState(); if (tabs.isEmpty()) showHome() else showRecents(onlyBrowserTabs)
+            },
+            onDismissEmpty = {
+                val prevTab = prevTabIdBeforeRecents?.let { pid -> tabs.firstOrNull { it.id == pid } }
+                if (prevScreenBeforeRecents != "home" && prevTab != null) showTab(prevTab) else showHome()
+            }
+        ))
+        showOnlyHost(recentsHost); SmartDockAndRecents.syncDockVisibility(this, false); updateStageInsets()
+    }
+
         showOnlyHost(recentsHost)
         SmartDockAndRecents.syncDockVisibility(this, false)
         updateStageInsets()
@@ -990,6 +1001,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         applyWebViewMode(this, desktop, isWebApp, zoomEnabled)
+        v
         val cm = CookieManager.getInstance()
         cm.setAcceptCookie(!isIncognito)
         cm.setAcceptThirdPartyCookies(this, !isIncognito)

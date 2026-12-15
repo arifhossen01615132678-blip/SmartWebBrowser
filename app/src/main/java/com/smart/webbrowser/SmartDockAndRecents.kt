@@ -237,17 +237,29 @@ object SmartDockAndRecents {
         }
 
         dockStyleRef = { applyDockStyle() }
-        dockVisRef = { visible ->
+                dockVisRef = { visible ->
             prefs.edit().putBoolean("dock_hidden", !visible).commit()
             if (visible) {
                 edgeHandle.visibility = View.GONE
                 dockWrap.visibility = View.VISIBLE
+                dockWrap.bringToFront()
             } else {
                 dockWrap.visibility = View.GONE
+                val curSide = prefs.getString("dock_sd", "right") ?: "right"
+                val screenW = root.width.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels
+                val screenH = root.height.takeIf { it > 0 } ?: activity.resources.displayMetrics.heightPixels
+                val handleW = (7 * d).toInt()
+                val handleH = (68 * d).toInt()
+                edgeHandle.x = if (curSide == "left") 0f else (screenW - handleW).toFloat().coerceAtLeast(0f)
+                val savedY = prefs.getFloat("dock_edge_y", -1f)
+                val maxH = (screenH - handleH - 16f * d).coerceAtLeast(16f * d)
+                edgeHandle.y = (if (savedY > 0f) savedY else screenH * 0.72f).coerceIn(16f * d, maxH)
                 edgeHandle.visibility = View.VISIBLE
+                edgeHandle.bringToFront()
             }
             onDockVisibilityChanged(visible)
         }
+
 
         edgeHandle.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             val curSide = prefs.getString("dock_sd", "right") ?: "right"

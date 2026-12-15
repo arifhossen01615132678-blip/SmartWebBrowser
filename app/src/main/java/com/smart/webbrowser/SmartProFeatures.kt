@@ -140,7 +140,7 @@ object SmartProFeatures {
     var isBlockPopups = false
     var textZoom = 100
     var isClearOnExit = false
-    var browserBarBottom = false
+    var browserBarBottom = true
     var currentThemeIndex = 0
     var currentSearchEngine = 0
     var dohMode = 0
@@ -171,7 +171,7 @@ object SmartProFeatures {
         isBlockPopups = p.getBoolean("pref_block_popups", false)
         textZoom = p.getInt("pref_text_zoom", 100).coerceIn(75, 150)
         isClearOnExit = p.getBoolean("pref_clear_exit", false)
-        browserBarBottom = p.getBoolean("pref_bar_bottom", false)
+        browserBarBottom = p.getBoolean("pref_bar_bottom", true)
         currentSearchEngine = p.getInt("pref_search_engine", 0).coerceIn(0, searchEngines.lastIndex)
         dohMode = p.getInt("pref_doh_mode", 0).coerceIn(0, dohProviders.lastIndex)
         proxyHost = p.getString("pref_proxy_host", "") ?: ""

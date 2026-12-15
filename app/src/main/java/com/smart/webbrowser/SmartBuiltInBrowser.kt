@@ -20,6 +20,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.PopupWindow
+
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.widget.EditText
@@ -213,8 +216,10 @@ object SmartBuiltInBrowser {
             setSelectAllOnFocus(true)
             imeOptions = EditorInfo.IME_ACTION_GO
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-            setOnEditorActionListener { _, actionId, _ ->
+                        setOnEditorActionListener { v, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
+                    val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                    imm.hideSoftInputFromWindow(v.windowToken, 0)
                     val q = text.toString().trim()
                     if (q.isNotEmpty()) {
                         clearFocus()
@@ -222,6 +227,8 @@ object SmartBuiltInBrowser {
                     }
                     true
                 } else false
+            }
+
             }
         }
 

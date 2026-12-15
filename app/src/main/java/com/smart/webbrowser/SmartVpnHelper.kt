@@ -2,13 +2,14 @@ package com.smart.webbrowser
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Path
 import android.graphics.Rect
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -18,121 +19,149 @@ import android.widget.Toast
 
 object SmartVpnHelper {
     const val WARP_PKG = "com.cloudflare.onedotonedotonedotone"
-    var isAutoTogglePending = false
-    var initialVpnState = false
-    var trackedExternalPkg: String? = null
-    var trackedExternalLabel: String = ""
-    var externalOpenedAt = 0L
-    var isExternalOpening = false
-    var isClosingExternal = false
-    var mainAppPkg = "com.smart.webbrowser"
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val handler = Handler(Looper.getMainLooper())
+
+    @Volatile var isAutoTogglePending = false
+    @Volatile var warpTapped = false
+    @Volatile var isClosingExternal = false
+    @Volatile var trackedExternalPkg = ""
+    @Volatile var trackedExternalLabel = ""
+    @Volatile var externalOpenedAt = 0L
+
+    private var initialVpnState = false
+    private var pollStartAt = 0L
     private var statusCallback: (() -> Unit)? = null
-    private var vpnWatchdog: Runnable? = null
 
-    fun isVpnActive(context: Context): Boolean {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val net = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(net) ?: return false
-        return caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+    fun isVpnActive(ctx: Context): Boolean {
+        return try {
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val net = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        } catch (_: Exception) {
+            false
+        }
     }
 
-    fun isAccessibilityEnabled(context: Context): Boolean {
-        val exp = "${context.packageName}/${SmartWarpAutoService::class.java.canonicalName}"
-        val en = Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ) ?: return false
-        return en.contains(exp)
+    fun isAccessibilityEnabled(ctx: Context): Boolean {
+        return try {
+            val enabled = Settings.Secure.getString(
+                ctx.contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ).orEmpty()
+            enabled.contains(ctx.packageName) && enabled.contains("SmartWarpAutoService")
+        } catch (_: Exception) {
+            false
+        }
     }
+
+    fun resetRuntimeFlags() {
+        isAutoTogglePending = false
+        warpTapped = false
+        isClosingExternal = false
+        trackedExternalPkg = ""
+        trackedExternalLabel = ""
+        externalOpenedAt = 0L
+        statusCallback = null
+        handler.removeCallbacksAndMessages(null)
+    }
+
     fun launchExternalWithOverlay(
-        activity: MainActivity,
+        activity: Activity,
         pkg: String,
         label: String,
         intent: Intent
     ) {
-        mainAppPkg = activity.packageName
         trackedExternalPkg = pkg
-        trackedExternalLabel = label
+        trackedExternalLabel = label.ifBlank { pkg }
         externalOpenedAt = System.currentTimeMillis()
-        isExternalOpening = true
-        isClosingExternal = false
-        SmartWarpAutoService.instance?.let {
-            SmartOverlayManager.showOverlay(it, "Opening")
-            mainHandler.postDelayed({
-                if (isExternalOpening) {
-                    isExternalOpening = false
-                    SmartOverlayManager.hideOverlay()
-                }
-            }, 3500)
+        val svc = SmartWarpAutoService.instance
+        if (svc != null) {
+            SmartOverlayManager.showOverlay(svc, "Opening", trackedExternalLabel)
+            handler.postDelayed({
+                if (trackedExternalPkg == pkg) SmartOverlayManager.hideOverlay()
+            }, 3500L)
         }
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        activity.startActivity(intent)
+        try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            activity.startActivity(intent)
+        } catch (_: Exception) {
+            trackedExternalPkg = ""
+            SmartOverlayManager.hideOverlay()
+        }
     }
-
-    fun toggle1111VpnInvisible(activity: MainActivity, isBn: Boolean, onDone: () -> Unit = {}) {
-        val launch = activity.packageManager.getLaunchIntentForPackage(WARP_PKG)
-        if (launch == null) {
-            Toast.makeText(activity, "Install 1.1.1.1 WARP first", Toast.LENGTH_LONG).show()
+    fun toggle1111VpnInvisible(
+        activity: Activity,
+        isBn: Boolean,
+        onStatusChanged: () -> Unit
+    ) {
+        if (!isAccessibilityEnabled(activity)) {
+            Toast.makeText(
+                activity,
+                if (isBn) "Accessibility থেকে SmartWeb চালু করুন" else "Enable SmartWeb in Accessibility",
+                Toast.LENGTH_SHORT
+            ).show()
             try {
-                val mkt = Uri.Builder().scheme("market").authority("details")
-                    .appendQueryParameter("id", WARP_PKG).build()
-                activity.startActivity(Intent(Intent.ACTION_VIEW, mkt))
+                activity.startActivity(
+                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
             } catch (_: Exception) {}
             return
         }
-        if (!isAccessibilityEnabled(activity)) {
-            Toast.makeText(activity, "Enable SmartWeb Accessibility first", Toast.LENGTH_LONG).show()
-            activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            return
-        }
-        mainAppPkg = activity.packageName
+        val li = activity.packageManager.getLaunchIntentForPackage(WARP_PKG) ?: return
         initialVpnState = isVpnActive(activity)
         isAutoTogglePending = true
-        statusCallback = onDone
-        SmartWarpAutoService.instance?.let { SmartOverlayManager.showOverlay(it, "Connecting") }
-        startVpnPoll(activity.applicationContext)
-        launch.addFlags(
+        warpTapped = false
+        pollStartAt = System.currentTimeMillis()
+        statusCallback = onStatusChanged
+
+        SmartWarpAutoService.instance?.let { svc ->
+            SmartOverlayManager.showOverlay(svc, "Connecting", "1.1.1.1 WARP")
+        }
+        li.addFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or
                 Intent.FLAG_ACTIVITY_NO_HISTORY or
                 Intent.FLAG_ACTIVITY_NO_ANIMATION
         )
-        activity.startActivity(launch)
+        activity.startActivity(li)
+        @Suppress("DEPRECATION")
         activity.overridePendingTransition(0, 0)
+        pollVpnChange(activity)
     }
 
-    private fun startVpnPoll(ctx: Context) {
-        vpnWatchdog?.let { mainHandler.removeCallbacks(it) }
-        val started = System.currentTimeMillis()
-        val poll = object : Runnable {
-            override fun run() {
-                if (!isAutoTogglePending) return
-                val changed = isVpnActive(ctx) != initialVpnState
-                val timedOut = System.currentTimeMillis() - started > 5200L
-                if (changed || timedOut) {
-                    isAutoTogglePending = false
-                    SmartOverlayManager.showSuccessful {
-                        SmartWarpAutoService.instance?.returnToMainApp()
-                        SmartOverlayManager.hideOverlay()
-                        statusCallback?.invoke()
-                        statusCallback = null
-                    }
-                    return
-                }
-                mainHandler.postDelayed(this, 220)
+    private fun pollVpnChange(ctx: Context) {
+        if (!isAutoTogglePending) return
+        val changed = isVpnActive(ctx) != initialVpnState
+        val timedOut = System.currentTimeMillis() - pollStartAt > 5200L
+        if (changed || timedOut) {
+            isAutoTogglePending = false
+            warpTapped = false
+            SmartWarpAutoService.instance?.let { svc ->
+                SmartOverlayManager.showSuccess(svc, "Successful")
             }
+            handler.postDelayed({
+                SmartOverlayManager.hideOverlay()
+                val back = Intent(ctx, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                }
+                try { ctx.startActivity(back) } catch (_: Exception) {}
+                statusCallback?.invoke()
+                statusCallback = null
+            }, 420L)
+        } else {
+            handler.postDelayed({ pollVpnChange(ctx) }, 220L)
         }
-        vpnWatchdog = poll
-        mainHandler.postDelayed(poll, 600)
     }
 }
+
 class SmartWarpAutoService : AccessibilityService() {
     companion object {
-        var instance: SmartWarpAutoService? = null
+        @Volatile var instance: SmartWarpAutoService? = null
     }
+
     private val svcHandler = Handler(Looper.getMainLooper())
-    private var warpTapped = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -140,108 +169,149 @@ class SmartWarpAutoService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        val pkg = event?.packageName?.toString() ?: rootInActiveWindow?.packageName?.toString() ?: return
-        if (SmartVpnHelper.isAutoTogglePending) {
-            val root = rootInActiveWindow ?: return
-            if (clickOkDialog(root)) return
-            if (pkg == SmartVpnHelper.WARP_PKG && !warpTapped && hasWarpHomeLoaded(root)) {
-                warpTapped = true
-                svcHandler.postDelayed({
-                    val dm = resources.displayMetrics
-                    val p = Path().apply { moveTo(dm.widthPixels * 0.5f, dm.heightPixels * 0.44f) }
-                    val st = GestureDescription.StrokeDescription(p, 0, 70)
-                    dispatchGesture(GestureDescription.Builder().addStroke(st).build(), null, null)
-                }, 420)
+        val pkg = event?.packageName?.toString().orEmpty()
+        if (pkg.isEmpty()) return
+
+        if (SmartVpnHelper.isAutoTogglePending && pkg == SmartVpnHelper.WARP_PKG) {
+            val rootNode = rootInActiveWindow ?: return
+            try {
+                if (clickOkDialog(rootNode, 0)) return
+                if (!SmartVpnHelper.warpTapped && hasWarpHomeLoaded(rootNode, 0)) {
+                    SmartVpnHelper.warpTapped = true
+                    svcHandler.postDelayed({ tapCenterSwitch() }, 420L)
+                }
+            } finally {
+                @Suppress("DEPRECATION")
+                rootNode.recycle()
             }
             return
         }
-        val ext = SmartVpnHelper.trackedExternalPkg
-        if (ext != null && SmartVpnHelper.isExternalOpening && pkg == ext) {
-            SmartVpnHelper.isExternalOpening = false
-            svcHandler.postDelayed({ SmartOverlayManager.hideOverlay() }, 320)
+
+        val tracked = SmartVpnHelper.trackedExternalPkg
+        if (tracked.isNotEmpty() && pkg == tracked) {
+            svcHandler.postDelayed({ SmartOverlayManager.hideOverlay() }, 320L)
             return
         }
+
         val elapsed = System.currentTimeMillis() - SmartVpnHelper.externalOpenedAt
-        if (ext != null && !SmartVpnHelper.isClosingExternal && elapsed > 1400L && pkg == SmartVpnHelper.mainAppPkg) {
+        if (tracked.isNotEmpty() && pkg == packageName &&
+            elapsed > 1400L && !SmartVpnHelper.isClosingExternal
+        ) {
+            val label = SmartVpnHelper.trackedExternalLabel
             SmartVpnHelper.isClosingExternal = true
-            clearExternalFromRecents(SmartVpnHelper.trackedExternalLabel)
-        }
-    }
-
-    private fun clearExternalFromRecents(label: String) {
-        SmartOverlayManager.showOverlay(this, "Closing")
-        performGlobalAction(GLOBAL_ACTION_RECENTS)
-        svcHandler.postDelayed({
-            val dm = resources.displayMetrics
-            val targetX = findCardCenterX(rootInActiveWindow, label) ?: (dm.widthPixels * 0.88f)
-            val up = Path().apply {
-                moveTo(targetX, dm.heightPixels * 0.58f)
-                lineTo(targetX, dm.heightPixels * 0.14f)
-            }
-            val swipe = GestureDescription.StrokeDescription(up, 0, 150)
-            dispatchGesture(GestureDescription.Builder().addStroke(swipe).build(), null, null)
+            SmartVpnHelper.trackedExternalPkg = ""
+            SmartOverlayManager.showOverlay(this, "Closing", label)
+            performGlobalAction(GLOBAL_ACTION_RECENTS)
             svcHandler.postDelayed({
-                SmartVpnHelper.trackedExternalPkg = null
-                SmartVpnHelper.isClosingExternal = false
-                warpTapped = false
-                returnToMainApp()
-                SmartOverlayManager.hideOverlay()
-            }, 420)
-        }, 520)
+                val x = findCardCenterX(label) ?: (resources.displayMetrics.widthPixels * 0.88f)
+                swipeUpCard(x)
+                svcHandler.postDelayed({
+                    SmartOverlayManager.hideOverlay()
+                    SmartVpnHelper.isClosingExternal = false
+                }, 420L)
+            }, 520L)
+        }
     }
 
-    private fun findCardCenterX(node: AccessibilityNodeInfo?, label: String): Float? {
-        if (node == null || label.isBlank()) return null
-        val txt = "${node.text ?: ""} ${node.contentDescription ?: ""}".lowercase()
-        if (txt.contains(label.lowercase())) {
-            val r = Rect()
-            node.getBoundsInScreen(r)
-            if (r.width() > 0) return r.centerX().toFloat()
-        }
-        for (i in 0 until node.childCount) {
-            val hit = findCardCenterX(node.getChild(i), label)
-            if (hit != null) return hit
-        }
-        return null
-    }
-
-    private fun clickOkDialog(node: AccessibilityNodeInfo): Boolean {
-        val txt = node.text?.toString()?.trim()?.lowercase() ?: ""
-        if (node.isClickable && (txt == "ok" || txt == "allow")) {
+    private fun clickOkDialog(node: AccessibilityNodeInfo, depth: Int): Boolean {
+        if (depth > 14) return false
+        val txt = node.text?.toString()?.trim()?.lowercase().orEmpty()
+        if ((txt == "ok" || txt == "allow") && node.isClickable) {
             return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
         for (i in 0 until node.childCount) {
             val ch = node.getChild(i) ?: continue
-            if (clickOkDialog(ch)) return true
+            val clicked = try {
+                clickOkDialog(ch, depth + 1)
+            } finally {
+                @Suppress("DEPRECATION")
+                ch.recycle()
+            }
+            if (clicked) return true
         }
         return false
     }
 
-    private fun hasWarpHomeLoaded(node: AccessibilityNodeInfo): Boolean {
-        val txt = "${node.text ?: ""} ${node.contentDescription ?: ""}".lowercase()
-        if (txt.contains("disconnected") || txt.contains("connected") || txt.contains("connecting")) return true
+    private fun hasWarpHomeLoaded(node: AccessibilityNodeInfo, depth: Int): Boolean {
+        if (depth > 14) return false
+        val txt = node.text?.toString()?.trim()?.lowercase().orEmpty()
+        if (txt.contains("disconnected") || txt.contains("connected") || txt.contains("connecting")) {
+            return true
+        }
         for (i in 0 until node.childCount) {
             val ch = node.getChild(i) ?: continue
-            if (hasWarpHomeLoaded(ch)) return true
+            val found = try {
+                hasWarpHomeLoaded(ch, depth + 1)
+            } finally {
+                @Suppress("DEPRECATION")
+                ch.recycle()
+            }
+            if (found) return true
         }
         return false
     }
 
-    fun returnToMainApp() {
-        warpTapped = false
-        val intent = packageManager.getLaunchIntentForPackage(SmartVpnHelper.mainAppPkg)
-        if (intent != null) {
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-            startActivity(intent)
-        } else {
-            performGlobalAction(GLOBAL_ACTION_BACK)
+    private fun findCardCenterX(label: String): Float? {
+        val rootNode = rootInActiveWindow ?: return null
+        val target = label.trim().lowercase()
+        fun search(node: AccessibilityNodeInfo, depth: Int): Float? {
+            if (depth > 14) return null
+            val txt = (node.text?.toString() ?: node.contentDescription?.toString()).orEmpty().lowercase()
+            if (target.isNotEmpty() && txt.contains(target)) {
+                val r = Rect()
+                node.getBoundsInScreen(r)
+                if (!r.isEmpty) return r.exactCenterX()
+            }
+            for (i in 0 until node.childCount) {
+                val ch = node.getChild(i) ?: continue
+                val res = try {
+                    search(ch, depth + 1)
+                } finally {
+                    @Suppress("DEPRECATION")
+                    ch.recycle()
+                }
+                if (res != null) return res
+            }
+            return null
+        }
+        return try {
+            search(rootNode, 0)
+        } finally {
+            @Suppress("DEPRECATION")
+            rootNode.recycle()
         }
     }
 
-    override fun onDestroy() {
-        if (instance === this) instance = null
-        super.onDestroy()
+    private fun tapCenterSwitch() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+        val dm = resources.displayMetrics
+        val p = Path().apply { moveTo(dm.widthPixels * 0.5f, dm.heightPixels * 0.44f) }
+        val stroke = GestureDescription.StrokeDescription(p, 0L, 60L)
+        dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
     }
 
-    override fun onInterrupt() {}
+    private fun swipeUpCard(x: Float) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+        val h = resources.displayMetrics.heightPixels.toFloat()
+        val p = Path().apply {
+            moveTo(x, h * 0.58f)
+            lineTo(x, h * 0.14f)
+        }
+        val stroke = GestureDescription.StrokeDescription(p, 0L, 150L)
+        dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+    }
+
+    override fun onInterrupt() {
+        svcHandler.removeCallbacksAndMessages(null)
+        SmartVpnHelper.resetRuntimeFlags()
+        SmartOverlayManager.hideOverlay()
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        svcHandler.removeCallbacksAndMessages(null)
+        SmartVpnHelper.resetRuntimeFlags()
+        SmartOverlayManager.hideOverlay()
+        instance = null
+        return super.onUnbind(intent)
+    }
 }

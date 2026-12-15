@@ -524,7 +524,7 @@ object SmartBuiltInBrowser {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     if (idx % 2 == 0) marginEnd = (6 * d).toInt()
                 }
-                setOnClickListener { dlg.dismiss(); act() }
+                setOnClickListener { popup.dismiss(); act() }
             })
         }
         scroll.addView(listBox)

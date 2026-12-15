@@ -153,6 +153,10 @@ class MainActivity : AppCompatActivity() {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
 
         val d = resources.displayMetrics.density
         root = FrameLayout(this)
@@ -268,6 +272,8 @@ class MainActivity : AppCompatActivity() {
         }
         val activeBottom = if (imeBottomPx > 0) imeBottomPx else (navBottomPx + dockClear)
         stage.setPadding(0, topInsetPx, 0, activeBottom)
+                root.setBackgroundColor(Color.TRANSPARENT)
+
     }
 
     private fun attachTrackpad() {

@@ -42,6 +42,8 @@ object SmartBuiltInBrowser {
     data class BrowserChromeCallbacks(
         val onNavigate: (String) -> Unit,
         val onBack: () -> Unit,
+                val onGoHome: () -> Unit = {},
+
         val onForward: () -> Unit,
         val onReload: () -> Unit,
         val onOpenTabs: () -> Unit,
@@ -274,46 +276,32 @@ object SmartBuiltInBrowser {
             addView(btnReloadInline)
         }
 
-        val btnTabCount = TextView(activity).apply {
-            text = "1"
-            setTextColor(pal.textPrimary)
-            textSize = 12f
-            gravity = Gravity.CENTER
-            background = SmartProFeatures.makeCard(pal.card, 10 * d, pal.border, (1.2f * d).toInt())
-            layoutParams = LinearLayout.LayoutParams((30 * d).toInt(), (30 * d).toInt()).apply {
-                marginStart = (8 * d).toInt()
-            }
+                val btnTabCount = TextView(activity).apply {
+            text = "1"; setTextColor(pal.textPrimary); textSize = 12.5f; gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            background = SmartProFeatures.makeCard(pal.card, 9 * d, pal.border, (1.4f * d).toInt())
+            layoutParams = LinearLayout.LayoutParams((28 * d).toInt(), (28 * d).toInt()).apply { marginStart = (6 * d).toInt() }
             setOnClickListener { callbacks.onOpenTabs() }
         }
-
-        val btnBackMini = TextView(activity).apply {
-            text = "‹"
-            setTextColor(pal.textPrimary)
-            textSize = 20f
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams((30 * d).toInt(), (34 * d).toInt()).apply {
-                marginEnd = (4 * d).toInt()
-            }
-            setOnClickListener { callbacks.onBack() }
+        fun navIconBtn(sym: String, color: Int, onTap: () -> Unit) = TextView(activity).apply {
+            text = sym; setTextColor(color); textSize = 19f; gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            layoutParams = LinearLayout.LayoutParams((28 * d).toInt(), (34 * d).toInt())
+            setOnClickListener { onTap() }
         }
-
-        val btnMenuMini = TextView(activity).apply {
-            text = "⋮"
-            setTextColor(pal.accent)
-            textSize = 19f
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams((30 * d).toInt(), (34 * d).toInt()).apply {
-                marginStart = (4 * d).toInt()
-            }
-        }
-
+        val btnBackMini = navIconBtn("‹", pal.textPrimary) { callbacks.onBack() }
+        val btnHomeMini = navIconBtn("⌂", pal.textPrimary) { callbacks.onGoHome() }
+        val btnFwdMini = navIconBtn("›", pal.textPrimary) { callbacks.onForward() }
+        val btnMenuMini = navIconBtn("⋮", pal.accent) {}
         addressRow.addView(btnBackMini)
+        addressRow.addView(btnHomeMini)
+        addressRow.addView(btnFwdMini)
         addressRow.addView(urlPill)
         addressRow.addView(btnTabCount)
         addressRow.addView(btnMenuMini)
-
         chromeBox.addView(progressBar)
         chromeBox.addView(addressRow)
+
 
         if (SmartProFeatures.browserBarBottom) {
             root.addView(webStack)
@@ -337,30 +325,27 @@ object SmartBuiltInBrowser {
 
         btnMenuMini.setOnClickListener { openBrowserMenu() }
 
+                var isBarHidden = false
+        fun setChromeBarVisible(show: Boolean) {
+            if (isBarHidden == !show) return
+            isBarHidden = !show
+            val dir = if (SmartProFeatures.browserBarBottom) 1f else -1f
+            val dist = (chromeBox.height.takeIf { it > 0 } ?: (58 * d).toInt()).toFloat() * dir
+            chromeBox.animate().translationY(if (show) 0f else dist).alpha(if (show) 1f else 0f).setDuration(200L).start()
+        }
         val updateHeader: (String, String, Boolean, Boolean, Boolean, Int) -> Unit =
-            { url, _, isIncognito, canBack, _, progress ->
+            { url, _, isIncognito, canBack, canFwd, progress ->
                 val curPal = SmartProFeatures.palette(activity)
                 if (!etUrl.hasFocus() && url.isNotBlank()) etUrl.setText(url)
                 btnTabCount.text = callbacks.getTabCount().toString()
                 tvStatusBadge.text = if (isIncognito) "◆" else if (url.startsWith("https://")) "🔒" else "○"
                 tvStatusBadge.setTextColor(if (isIncognito) Color.parseColor("#A855F7") else curPal.accent)
                 val starred = SmartProFeatures.isBookmarked(activity, url)
-                btnStar.text = if (starred) "★" else "☆"
-                btnStar.setTextColor(if (starred) curPal.accent else curPal.textSecondary)
-                btnBackMini.alpha = if (canBack) 1f else 0.45f
-                if (progress in 1..99) {
-                    progressBar.visibility = View.VISIBLE
-                    progressBar.progress = progress
-                } else {
-                    progressBar.visibility = View.GONE
-                }
+                btnStar.text = if (starred) "★" else "☆"; btnStar.setTextColor(if (starred) curPal.accent else curPal.textSecondary)
+                btnBackMini.alpha = if (canBack) 1f else 0.4f; btnFwdMini.alpha = if (canFwd) 1f else 0.4f
+                if (progress in 1..99) { progressBar.visibility = View.VISIBLE; progressBar.progress = progress } else progressBar.visibility = View.GONE
             }
-
-        val showDetectedVideo: (DetectedVideo) -> Unit = { vid ->
-            latestVideo = vid
-            videoBadge.visibility = View.VISIBLE
-        }
-
+        val showDetectedVideo: (DetectedVideo) -> Unit = { vid -> latestVideo = vid; videoBadge.visibility = View.VISIBLE }
         onChromeReady(webHost, updateHeader, showDetectedVideo, ::openBrowserMenu)
         return root
     }

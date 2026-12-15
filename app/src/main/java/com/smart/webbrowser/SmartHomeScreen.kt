@@ -49,6 +49,10 @@ object SmartHomeScreen {
     private var cachedWall: BitmapDrawable? = null
     private var cachedWallStamp = -1L
     private val faviconCache = ConcurrentHashMap<String, Bitmap>()
+        private data class CachedAppItem(val pkg: String, val name: String, val icon: android.graphics.drawable.Drawable)
+    @Volatile private var cachedPhoneApps: List<CachedAppItem>? = null
+    @Volatile private var isLoadingPhoneApps = false
+
 
     private fun resolveInputToUrl(context: Context, raw: String): String =
         SmartProFeatures.resolveQueryOrUrl(context, raw)
@@ -786,20 +790,29 @@ object SmartHomeScreen {
                         addCell(nm, null, u) { onOpenWebApp(u, nm) }
                     }
                 }
-            } else {
-                val probe = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                activity.packageManager.queryIntentActivities(probe, 0)
-                    .filter { it.activityInfo.packageName != activity.packageName }
-                    .sortedBy { it.loadLabel(activity.packageManager).toString().lowercase(Locale.US) }
-                    .forEach { ri ->
-                        val nm = ri.loadLabel(activity.packageManager).toString()
-                        if (q.isEmpty() || nm.lowercase(Locale.US).contains(q)) {
-                            addCell(nm, ri.loadIcon(activity.packageManager), null) {
-                                onLaunchApp(ri.activityInfo.packageName, nm)
-                            }
+                        } else {
+                val cached = cachedPhoneApps
+                if (cached != null) {
+                    cached.forEach { app ->
+                        if (q.isEmpty() || app.name.lowercase(Locale.US).contains(q)) {
+                            addCell(app.name, app.icon, null) { onLaunchApp(app.pkg, app.name) }
                         }
                     }
+                } else if (!isLoadingPhoneApps) {
+                    isLoadingPhoneApps = true
+                    Thread {
+                        val probe = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                        val list = activity.packageManager.queryIntentActivities(probe, 0)
+                            .filter { it.activityInfo.packageName != activity.packageName }
+                            .map { CachedAppItem(it.activityInfo.packageName, it.loadLabel(activity.packageManager).toString(), it.loadIcon(activity.packageManager)) }
+                            .sortedBy { it.name.lowercase(Locale.US) }
+                        cachedPhoneApps = list
+                        isLoadingPhoneApps = false
+                        activity.runOnUiThread { if (dlg.isShowing) renderItems(etSearch.text.toString()) }
+                    }.start()
+                }
             }
+
         }
         etSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}

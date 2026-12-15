@@ -23,6 +23,7 @@ android {
             keyAlias = "smartbrowser"
             keyPassword = "android123"
         }
+
     }
 
     buildTypes {

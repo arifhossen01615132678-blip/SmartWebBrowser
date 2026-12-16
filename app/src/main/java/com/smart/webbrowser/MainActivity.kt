@@ -323,8 +323,8 @@ class MainActivity : AppCompatActivity() {
             "var s=document.getElementById('sw_note_dock_css');" +
             "if(!s){s=document.createElement('style');s.id='sw_note_dock_css';(document.head||document.documentElement).appendChild(s);}" +
             "s.textContent=c>0?" +
-            "('body{padding-bottom:'+(85+c)+'px !important;}.container{padding-bottom:'+(95+c)+'px !important;}.bottom-chat-bar,.bulk-bar{bottom:'+c+'px !important;transition:bottom 0.18s ease;}#floatingCopyNext{bottom:'+(72+c)+'px !important;}#sendUndoToastBtn{bottom:'+(132+c)+'px !important;}#toast{bottom:'+(75+c)+'px !important;}'):" +
-            "('body{padding-bottom:85px !important;}.container{padding-bottom:95px !important;}.bottom-chat-bar,.bulk-bar{bottom:0px !important;transition:bottom 0.18s ease;}#floatingCopyNext{bottom:72px !important;}#sendUndoToastBtn{bottom:132px !important;}#toast{bottom:75px !important;}');" +
+            "('body{padding-bottom:'+(85+c)+'px !important;}.container{padding-bottom:'+(95+c)+'px !important;}.bottom-chat-bar,.bulk-bar{bottom:'+c+'px !important;transition:bottom 0.18s ease;}#floatingCopyNext:not([style*=\"top:\"]){bottom:'+(72+c)+'px !important;}#sendUndoToastBtn{bottom:'+(132+c)+'px !important;}#toast{bottom:'+(75+c)+'px !important;}#inAppBrowserLayer{bottom:'+c+'px !important;}#inAppBrowserLayer.floating-mini-mode{bottom:'+(68+c)+'px !important;}'):" +
+            "('body{padding-bottom:85px !important;}.container{padding-bottom:95px !important;}.bottom-chat-bar,.bulk-bar{bottom:0px !important;transition:bottom 0.18s ease;}#floatingCopyNext:not([style*=\"top:\"]){bottom:72px !important;}#sendUndoToastBtn{bottom:132px !important;}#toast{bottom:75px !important;}#inAppBrowserLayer{bottom:0px !important;}#inAppBrowserLayer.floating-mini-mode{bottom:68px !important;}');" +
             "})();"
         wv.evaluateJavascript(js, null)
     }
@@ -1515,12 +1515,26 @@ class MainActivity : AppCompatActivity() {
                 resultMsg: Message?
             ): Boolean {
                 if (!isWebApp && SmartProFeatures.isBlockPopups) return false
+                val tab = getTab()
                 val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
                 val temp = WebView(this@MainActivity).apply {
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(v: WebView?, req: WebResourceRequest?): Boolean {
                             val target = req?.url?.toString()
-                            if (!target.isNullOrBlank()) view?.loadUrl(target)
+                            if (!target.isNullOrBlank()) {
+                                if (tab.id == "smart_note_tab") {
+                                    if (target.startsWith("http://") || target.startsWith("https://")) {
+                                        openBuiltInBrowser(target, newTab = true, isIncognito = false)
+                                    } else {
+                                        try {
+                                            val i = Intent(Intent.ACTION_VIEW, Uri.parse(target))
+                                            if (i.resolveActivity(packageManager) != null) startActivity(i)
+                                        } catch (_: Exception) {}
+                                    }
+                                } else {
+                                    view?.loadUrl(target)
+                                }
+                            }
                             v?.destroy()
                             return true
                         }
@@ -1622,7 +1636,12 @@ class MainActivity : AppCompatActivity() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val u = request?.url?.toString() ?: return false
                 if (u.startsWith("http://") || u.startsWith("https://")) {
-                    getTab().url = u
+                    val tab = getTab()
+                    if (tab.id == "smart_note_tab" && request.isForMainFrame) {
+                        openBuiltInBrowser(u, newTab = true, isIncognito = false)
+                        return true
+                    }
+                    tab.url = u
                     return false
                 }
                 return try {
@@ -1729,12 +1748,14 @@ class MainActivity : AppCompatActivity() {
                         "return origClick.apply(this,arguments);};}" +
                         "if((!window.crypto||!window.crypto.subtle)&&window.AndroidNoteBridge.sha256Hex){" +
                         "if(!window.crypto)window.crypto={};" +
-                        "window.crypto.subtle={digest:function(_alg,buf){" +
+                        "var swSubtle={digest:function(_alg,buf){" +
                         "var str=typeof buf==='string'?buf:new TextDecoder().decode(buf);" +
                         "var hex=window.AndroidNoteBridge.sha256Hex(str)||'';" +
                         "var bytes=new Uint8Array(hex.length/2);" +
                         "for(var i=0;i<bytes.length;i++){bytes[i]=parseInt(hex.substr(i*2,2),16);}" +
                         "return Promise.resolve(bytes.buffer);}};" +
+                        "try{Object.defineProperty(window.crypto,'subtle',{value:swSubtle,configurable:true});}" +
+                        "catch(_e){try{window.crypto.subtle=swSubtle;}catch(_e2){}}" +
                         "}" +
                         "window.onAndroidBack=function(){" +
                         "var dr=document.getElementById('bTabsDrawerBackdrop');if(dr&&!dr.classList.contains('hidden')){if(typeof closeBrowserMenus==='function')closeBrowserMenus();return 'handled';}" +

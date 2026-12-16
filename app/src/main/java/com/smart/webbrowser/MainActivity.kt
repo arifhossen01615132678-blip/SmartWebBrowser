@@ -114,6 +114,11 @@ class MainActivity : AppCompatActivity() {
 
     private val tabs = mutableListOf<WebTab>()
     private var noteTab: WebTab? = null
+    private lateinit var webAppAutoSave: SmartWebAppAutoSave
+    private var noteTabPageReady = false
+    private var noteTabLoadedAtMs = 0L
+    private val pendingNoteScripts = mutableListOf<Pair<String, ((String?) -> Unit)?>>()
+    private var pendingNoteJump: Pair<String, Int>? = null
     private var activeTabId: String? = null
     private var currentScreen = "home" // home | webapp | browser | note | recents
     private var isUnlocked = false
@@ -231,6 +236,16 @@ class MainActivity : AppCompatActivity() {
         root.addView(trackpadBox)
         root.addView(pointerView)
         root.addView(fullscreenBox)
+        webAppAutoSave = SmartWebAppAutoSave(
+            activity = this,
+            root = root,
+            getCurrentScreen = { currentScreen },
+            getActiveWebAppWebView = { tid ->
+                tabs.firstOrNull { it.id == tid && it.isWebApp && it.id == activeTabId }?.webView
+            },
+            runNoteJs = { js, onResult -> runSmartNoteJs(js, onResult) },
+            openNoteAtLine = { folderId, lineIdx -> openSmartNoteAtLine(folderId, lineIdx) }
+        )
         setContentView(root)
         applyAppThemeEverywhere()
 
@@ -362,6 +377,7 @@ class MainActivity : AppCompatActivity() {
             stage.setPadding(0, topInsetPx, 0, activeBottom)
         }
         updateDockPositionForBrowser(animate = true)
+        webAppAutoSave.setTopInset(topInsetPx)
         if (currentScreen == "note") {
             applyNoteDockClearance(dockClear)
         } else if (currentScreen == "webapp") {
@@ -432,6 +448,9 @@ class MainActivity : AppCompatActivity() {
         if (SmartProFeatures.isClearOnExit) {
             SmartProFeatures.clearHistory(this)
             tabs.filter { !it.isWebApp }.forEach { it.webView.clearCache(true) }
+        }
+        if (::webAppAutoSave.isInitialized) {
+            webAppAutoSave.destroy()
         }
         tabs.forEach { it.webView.destroy() }
         tabs.clear()
@@ -528,6 +547,9 @@ class MainActivity : AppCompatActivity() {
         browserHost.visibility = if (target == browserHost) View.VISIBLE else View.GONE
         noteHost.visibility = if (target == noteHost) View.VISIBLE else View.GONE
         recentsHost.visibility = if (target == recentsHost) View.VISIBLE else View.GONE
+        if (::webAppAutoSave.isInitialized) {
+            webAppAutoSave.onScreenChanged(currentScreen)
+        }
     }
 
     private fun showHome() {
@@ -754,6 +776,7 @@ class MainActivity : AppCompatActivity() {
                 (targetHost.isNotEmpty() && normalizedRootHost(it.rootUrl) == targetHost))
         }
         if (existing != null) {
+            webAppAutoSave.onTabOpened(existing.id, existing.rootUrl)
             showTab(existing)
             return
         }
@@ -770,6 +793,7 @@ class MainActivity : AppCompatActivity() {
             zoomEnabled = false,
             loadImmediately = true
         )
+        webAppAutoSave.onTabOpened(tab.id, tab.rootUrl)
         tabs.add(tab)
         persistTabsState()
         showTab(tab)
@@ -793,6 +817,7 @@ class MainActivity : AppCompatActivity() {
             isIncognito = isIncognito,
             desktop = desktop,
             zoomEnabled = zoomEnabled,
+            enableWebAppAutoSave = isWebApp && !isIncognito,
             getTab = { tabRef }
         )
         var sniffer: SmartVideoSniffer? = null
@@ -879,6 +904,10 @@ class MainActivity : AppCompatActivity() {
     private fun closeSmartNoteTab() {
         noteTab?.webView?.destroy()
         noteTab = null
+        noteTabPageReady = false
+        noteTabLoadedAtMs = 0L
+        pendingNoteJump = null
+        pendingNoteScripts.clear()
         noteHost.removeAllViews()
         if (prevScreenBeforeRecents == "note") {
             prevScreenBeforeRecents = "home"
@@ -959,6 +988,7 @@ class MainActivity : AppCompatActivity() {
                     tabs.filter { !it.isWebApp }.forEach { it.webView.destroy(); thumbFile(it.id).delete() }
                     tabs.removeAll { !it.isWebApp }
                 } else {
+                    webAppAutoSave.onTabClosed(id)
                     tabs.firstOrNull { it.id == id }?.webView?.destroy()
                     tabs.removeAll { it.id == id }
                     thumbFile(id).delete()
@@ -971,7 +1001,11 @@ class MainActivity : AppCompatActivity() {
                 if (!onlyBrowserTabs && noteTab != null && noteTab?.locked != true) {
                     closeSmartNoteTab()
                 }
-                tabs.filter { !it.locked && (!onlyBrowserTabs || !it.isWebApp) }.forEach { it.webView.destroy(); thumbFile(it.id).delete() }
+                tabs.filter { !it.locked && (!onlyBrowserTabs || !it.isWebApp) }.forEach {
+                    webAppAutoSave.onTabClosed(it.id)
+                    it.webView.destroy()
+                    thumbFile(it.id).delete()
+                }
                 tabs.removeAll { !it.locked && (!onlyBrowserTabs || !it.isWebApp) }
                 persistTabsState()
                 val hasAny = tabs.isNotEmpty() || (!onlyBrowserTabs && noteTab != null)
@@ -1040,6 +1074,7 @@ class MainActivity : AppCompatActivity() {
                 5 -> toggleTrackpadVisibility()
                 6 -> clearSiteDataForTab(tab)
                 7 -> {
+                    webAppAutoSave.onTabClosed(tab.id)
                     tab.webView.destroy()
                     tabs.removeAll { it.id == tab.id }
                     thumbFile(tab.id).delete()
@@ -1107,125 +1142,171 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun ensureSmartNoteTabCreated() {
+        if (noteTab != null) return
+        noteTabPageReady = false
+        noteTabLoadedAtMs = 0L
+        lateinit var ref: WebTab
+        val wv = createConfiguredWebView(
+            isWebApp = true,
+            isIncognito = false,
+            desktop = false,
+            zoomEnabled = false,
+            enableWebAppAutoSave = false,
+            getTab = { ref }
+        ).apply {
+            addJavascriptInterface(object {
+                @JavascriptInterface
+                fun onTextCopied(txt: String) {
+                    runOnUiThread {
+                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("SmartNote", txt))
+                    }
+                }
+
+                @JavascriptInterface
+                fun getClipboardText(): String {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    return cm.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+                }
+
+                @JavascriptInterface
+                fun saveDataUrl(dataUrl: String, contentDisp: String?, mimeType: String?) {
+                    runOnUiThread {
+                        saveDataUrlToDownloads(
+                            dataUrl = dataUrl,
+                            contentDisp = contentDisp,
+                            mimeHint = mimeType,
+                            isBn = SmartProFeatures.isBn(this@MainActivity)
+                        )
+                    }
+                }
+
+                @JavascriptInterface
+                fun saveTextFile(fileName: String, content: String, mimeType: String?) {
+                    runOnUiThread {
+                        val safeName = fileName.ifBlank { "smart_note_${System.currentTimeMillis()}.txt" }
+                        val mime = mimeType?.takeIf { it.isNotBlank() } ?: "text/plain"
+                        saveBytesToDownloads(
+                            bytes = content.toByteArray(Charsets.UTF_8),
+                            fileName = safeName,
+                            mimeType = mime,
+                            isBn = SmartProFeatures.isBn(this@MainActivity)
+                        )
+                    }
+                }
+
+                @JavascriptInterface
+                fun shareText(title: String?, text: String) {
+                    runOnUiThread {
+                        try {
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                if (!title.isNullOrBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
+                                putExtra(Intent.EXTRA_TEXT, text)
+                            }
+                            startActivity(Intent.createChooser(share, title?.ifBlank { "Share Note" } ?: "Share Note"))
+                        } catch (_: Exception) {}
+                    }
+                }
+
+                @JavascriptInterface
+                fun sha256Hex(input: String): String {
+                    return try {
+                        val digest = java.security.MessageDigest.getInstance("SHA-256")
+                            .digest(input.toByteArray(Charsets.UTF_8))
+                        digest.joinToString("") { "%02x".format(it) }
+                    } catch (_: Exception) {
+                        ""
+                    }
+                }
+
+                @JavascriptInterface
+                fun shareFile(fileName: String, content: String, mimeType: String?) {
+                    runOnUiThread {
+                        try {
+                            val cleanName = fileName.ifBlank { "smart_note_backup.json" }
+                                .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                            val outFile = File(cacheDir, cleanName)
+                            FileOutputStream(outFile).use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                            val uri = FileProvider.getUriForFile(
+                                this@MainActivity,
+                                "$packageName.fileprovider",
+                                outFile
+                            )
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = mimeType?.takeIf { it.isNotBlank() } ?: "application/json"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            startActivity(Intent.createChooser(share, "Share Backup"))
+                        } catch (_: Exception) {
+                            shareText(fileName, content)
+                        }
+                    }
+                }
+            }, "AndroidNoteBridge")
+        }
+        ref = WebTab(
+            id = "smart_note_tab",
+            name = "Smart Note",
+            rootUrl = "file:///android_asset/smart_note.html",
+            url = "file:///android_asset/smart_note.html",
+            webView = wv,
+            isWebApp = true
+        )
+        noteTab = ref
+        noteHost.removeAllViews()
+        noteHost.addView(wv)
+        wv.loadUrl(ref.url)
+    }
+
+    private fun runSmartNoteJs(js: String, onResult: ((String?) -> Unit)? = null) {
+        ensureSmartNoteTabCreated()
+        val wv = noteTab?.webView
+        if (noteTabPageReady && wv != null) {
+            wv.evaluateJavascript(js) { res -> onResult?.invoke(res) }
+        } else {
+            pendingNoteScripts.add(js to onResult)
+        }
+    }
+
+    private fun openSmartNoteAtLine(folderId: String, lineIndex: Int) {
+        pendingNoteJump = folderId to lineIndex
+        openSmartNote()
+        if (noteTabPageReady) {
+            executeSmartNoteJump(folderId, lineIndex)
+        }
+    }
+
+    private fun executeSmartNoteJump(folderId: String, lineIndex: Int) {
+        val wv = noteTab?.webView ?: return
+        val qId = JSONObject.quote(folderId)
+        val jumpJs = "(function(){try{" +
+            "var fid=$qId;var lIdx=$lineIndex;" +
+            "if(typeof notes==='undefined'||!Array.isArray(notes))return;" +
+            "if(!notes.some(function(n){return String(n.id)===String(fid);}))return;" +
+            "localStorage.setItem('smartNoteResumeState',JSON.stringify({noteId:String(fid),slide:Math.floor(lIdx/100),scrollY:0,draft:'',inBrowser:false,browserUrl:''}));" +
+            "if(typeof openNote==='function'){openNote(fid,lIdx);}" +
+            "}catch(e){}})();"
+        wv.evaluateJavascript(jumpJs, null)
+        val elapsed = SystemClock.elapsedRealtime() - noteTabLoadedAtMs
+        if (elapsed < 2200L) {
+            wv.postDelayed({
+                if (noteTab?.webView == wv) {
+                    wv.evaluateJavascript(jumpJs, null)
+                }
+            }, (2000L - elapsed).coerceAtLeast(150L))
+        }
+        pendingNoteJump = null
+    }
+
     private fun openSmartNote() {
         snapshotActiveTab()
         currentScreen = "note"
         activeTabId = null
         SmartTrackpadOverlay.hideAll(trackpadBox, pointerView)
-        if (noteTab == null) {
-            lateinit var ref: WebTab
-            val wv = createConfiguredWebView(
-                isWebApp = true,
-                isIncognito = false,
-                desktop = false,
-                zoomEnabled = false,
-                getTab = { ref }
-            ).apply {
-                addJavascriptInterface(object {
-                    @JavascriptInterface
-                    fun onTextCopied(txt: String) {
-                        runOnUiThread {
-                            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("SmartNote", txt))
-                        }
-                    }
-
-                    @JavascriptInterface
-                    fun getClipboardText(): String {
-                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        return cm.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
-                    }
-
-                    @JavascriptInterface
-                    fun saveDataUrl(dataUrl: String, contentDisp: String?, mimeType: String?) {
-                        runOnUiThread {
-                            saveDataUrlToDownloads(
-                                dataUrl = dataUrl,
-                                contentDisp = contentDisp,
-                                mimeHint = mimeType,
-                                isBn = SmartProFeatures.isBn(this@MainActivity)
-                            )
-                        }
-                    }
-
-                    @JavascriptInterface
-                    fun saveTextFile(fileName: String, content: String, mimeType: String?) {
-                        runOnUiThread {
-                            val safeName = fileName.ifBlank { "smart_note_${System.currentTimeMillis()}.txt" }
-                            val mime = mimeType?.takeIf { it.isNotBlank() } ?: "text/plain"
-                            saveBytesToDownloads(
-                                bytes = content.toByteArray(Charsets.UTF_8),
-                                fileName = safeName,
-                                mimeType = mime,
-                                isBn = SmartProFeatures.isBn(this@MainActivity)
-                            )
-                        }
-                    }
-
-                    @JavascriptInterface
-                    fun shareText(title: String?, text: String) {
-                        runOnUiThread {
-                            try {
-                                val share = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    if (!title.isNullOrBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
-                                    putExtra(Intent.EXTRA_TEXT, text)
-                                }
-                                startActivity(Intent.createChooser(share, title?.ifBlank { "Share Note" } ?: "Share Note"))
-                            } catch (_: Exception) {}
-                        }
-                    }
-
-                    @JavascriptInterface
-                    fun sha256Hex(input: String): String {
-                        return try {
-                            val digest = java.security.MessageDigest.getInstance("SHA-256")
-                                .digest(input.toByteArray(Charsets.UTF_8))
-                            digest.joinToString("") { "%02x".format(it) }
-                        } catch (_: Exception) {
-                            ""
-                        }
-                    }
-
-                    @JavascriptInterface
-                    fun shareFile(fileName: String, content: String, mimeType: String?) {
-                        runOnUiThread {
-                            try {
-                                val cleanName = fileName.ifBlank { "smart_note_backup.json" }
-                                    .replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                                val outFile = File(cacheDir, cleanName)
-                                FileOutputStream(outFile).use { it.write(content.toByteArray(Charsets.UTF_8)) }
-                                val uri = FileProvider.getUriForFile(
-                                    this@MainActivity,
-                                    "$packageName.fileprovider",
-                                    outFile
-                                )
-                                val share = Intent(Intent.ACTION_SEND).apply {
-                                    type = mimeType?.takeIf { it.isNotBlank() } ?: "application/json"
-                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                startActivity(Intent.createChooser(share, "Share Backup"))
-                            } catch (_: Exception) {
-                                shareText(fileName, content)
-                            }
-                        }
-                    }
-                }, "AndroidNoteBridge")
-            }
-            ref = WebTab(
-                id = "smart_note_tab",
-                name = "Smart Note",
-                rootUrl = "file:///android_asset/smart_note.html",
-                url = "file:///android_asset/smart_note.html",
-                webView = wv,
-                isWebApp = true
-            )
-            noteTab = ref
-            noteHost.removeAllViews()
-            noteHost.addView(wv)
-            wv.loadUrl(ref.url)
-        }
+        ensureSmartNoteTabCreated()
         showOnlyHost(noteHost)
         SmartDockAndRecents.syncDockVisibility(this, true)
         updateStageInsets()
@@ -1343,6 +1424,7 @@ class MainActivity : AppCompatActivity() {
         isIncognito: Boolean,
         desktop: Boolean,
         zoomEnabled: Boolean,
+        enableWebAppAutoSave: Boolean = false,
         getTab: () -> WebTab
     ): WebView = WebView(this).apply {
         layoutParams = matchLayout()
@@ -1364,6 +1446,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
         applyWebViewMode(this, desktop, isWebApp, zoomEnabled)
+        if (enableWebAppAutoSave) {
+            webAppAutoSave.attachBridge(
+                webView = this,
+                getTabId = { getTab().id },
+                getTabRootUrl = { getTab().rootUrl }
+            )
+        }
         if (!isWebApp) {
             setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
                 if (currentScreen != "browser") return@setOnScrollChangeListener
@@ -1517,6 +1606,7 @@ class MainActivity : AppCompatActivity() {
                 fullscreenBox.removeAllViews()
                 fullscreenBox.addView(view)
                 fullscreenBox.visibility = View.VISIBLE
+                fullscreenBox.bringToFront()
             }
 
             override fun onHideCustomView() {
@@ -1548,6 +1638,9 @@ class MainActivity : AppCompatActivity() {
                 val tab = getTab()
                 if (!url.isNullOrBlank()) tab.url = url
                 tab.sniffer?.onPageStarted(view)
+                if (tab.isWebApp && tab.id != "smart_note_tab") {
+                    webAppAutoSave.onPageStarted(tab.id, url)
+                }
                 if (tab.isWebApp && url?.startsWith("file://") != true) {
                     SmartProFeatures.injectSmartWebScripts(
                         view,
@@ -1558,6 +1651,15 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
                 if (!tab.isWebApp && activeTabId == tab.id) syncBrowserHeader(tab, 15)
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                val tab = getTab()
+                if (!url.isNullOrBlank()) tab.url = url
+                if (tab.isWebApp && tab.id != "smart_note_tab") {
+                    webAppAutoSave.onUrlVisited(tab.id, url)
+                }
             }
 
 
@@ -1601,6 +1703,9 @@ class MainActivity : AppCompatActivity() {
                     if (tab.isWebApp && currentScreen == "webapp" && activeTabId == tab.id) {
                         applyWebAppDockClearance(view, currentDockClearPx())
                     }
+                    if (tab.isWebApp && !tab.isIncognito && tab.id != "smart_note_tab") {
+                        webAppAutoSave.onPageFinished(tab.id, view, url, tab.rootUrl)
+                    }
                 } else if (tab.id == "smart_note_tab") {
                     val noteBridgePoly = "(function(){" +
                         "if(!window.AndroidNoteBridge)return;" +
@@ -1640,6 +1745,18 @@ class MainActivity : AppCompatActivity() {
                         "return 'exit';};" +
                         "})();"
                     view?.evaluateJavascript(noteBridgePoly, null)
+                    noteTabPageReady = true
+                    noteTabLoadedAtMs = SystemClock.elapsedRealtime()
+                    if (pendingNoteScripts.isNotEmpty()) {
+                        val queued = pendingNoteScripts.toList()
+                        pendingNoteScripts.clear()
+                        queued.forEach { (script, cb) ->
+                            view?.evaluateJavascript(script) { res -> cb?.invoke(res) }
+                        }
+                    }
+                    pendingNoteJump?.let { (fid, lIdx) ->
+                        executeSmartNoteJump(fid, lIdx)
+                    }
                     if (currentScreen == "note") {
                         applyNoteDockClearance(currentDockClearPx())
                     }
@@ -1663,6 +1780,7 @@ class MainActivity : AppCompatActivity() {
             override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     tabs.firstOrNull { it.webView == view }?.let { t ->
+                        webAppAutoSave.onTabClosed(t.id)
                         t.webView.destroy()
                         tabs.remove(t)
                     }
@@ -1747,6 +1865,9 @@ class MainActivity : AppCompatActivity() {
                             showHome()
                         }
                     }
+                    return
+                }
+                if (::webAppAutoSave.isInitialized && webAppAutoSave.handleBack()) {
                     return
                 }
                 val active = tabs.firstOrNull { it.id == activeTabId }

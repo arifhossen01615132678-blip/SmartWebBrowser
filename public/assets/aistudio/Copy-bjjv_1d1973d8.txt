@@ -1,0 +1,2283 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Smart Note Pro</title>
+<style>
+ :root {
+ --bg: #121212;
+ --card: #1e1e1e;
+ --card2: #262626;
+ --text: #ffffff;
+ --muted: #aaaaaa;
+ --accent: #ff9800;
+ --accent-text: #000000;
+ --border: #333333;
+ --green: #4CAF50;
+ --red: #f44336;
+ --blue: #2196F3;
+ --purple: #9C27B0;
+ }
+ body.theme-light {
+ --bg: #f4f6f9;
+ --card: #ffffff;
+ --card2: #e9ecef;
+ --text: #111111;
+ --muted: #555555;
+ --border: #d0d7de;
+ }
+ body.theme-ocean {
+ --bg: #0b192c;
+ --card: #132743;
+ --card2: #1b365d;
+ --text: #ffffff;
+ --muted: #9bb1cc;
+ --accent: #00d4ff;
+ --accent-text: #000000;
+ --border: #244575;
+ }
+ body.has-wallpaper {
+ --card: rgba(24, 24, 24, 0.78);
+ --card2: rgba(42, 42, 42, 0.82);
+ --border: rgba(255, 255, 255, 0.16);
+ }
+ body.theme-light.has-wallpaper {
+ --card: rgba(255, 255, 255, 0.82);
+ --card2: rgba(235, 238, 242, 0.86);
+ --border: rgba(0, 0, 0, 0.15);
+ }
+ * { box-sizing: border-box; font-family: 'Segoe UI', Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+ html {
+ overflow: hidden !important;
+ height: 100% !important;
+ overscroll-behavior: none !important;
+ }
+ body {
+ position: fixed !important;
+ inset: 0 !important;
+ width: 100% !important;
+ height: 100% !important;
+ overflow-y: auto !important;
+ overflow-x: hidden !important;
+ -webkit-overflow-scrolling: touch !important;
+ overscroll-behavior-y: contain !important;
+ background-color: var(--bg);
+ background-size: cover;
+ background-position: center;
+ background-attachment: fixed;
+ color: var(--text);
+ margin: 0;
+ padding: 0;
+ }
+ body.has-wallpaper::before {
+ content: "";
+ position: fixed;
+ inset: 0;
+ background: rgba(0, 0, 0, 0.35);
+ z-index: -1;
+ }
+ header {
+ background: var(--card);
+ backdrop-filter: blur(8px);
+ padding: 10px 14px !important;
+ display: flex;
+ justify-content: space-between;
+ align-items: center;
+ border-bottom: 1px solid var(--border);
+ position: sticky;
+ top: 0;
+ z-index: 150;
+ box-shadow: 0 2px 12px rgba(0,0,0,0.25);
+ transition: transform 0.32s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.25s ease !important;
+ will-change: transform;
+ }
+ header h2 { margin: 0; font-size: 16px; color: var(--accent); user-select: none; cursor: pointer; }
+ .header-actions { display: flex; gap: 7px !important; align-items: center; }
+ .pro-hdr-btn {
+ background: var(--card2) !important;
+ color: var(--text) !important;
+ border: 1px solid var(--border) !important;
+ border-radius: 10px !important;
+ height: 36px;
+ padding: 0 10px !important;
+ display: inline-flex;
+ align-items: center;
+ justify-content: center;
+ gap: 5px;
+ font-size: 12px !important;
+ font-weight: 600 !important;
+ }
+ .pro-hdr-btn svg { width: 17px; height: 17px; stroke: currentColor; stroke-width: 2; fill: none; }
+ .pro-hdr-btn.accent-glow { background: linear-gradient(135deg, var(--accent), #ff7b00) !important; color: #000 !important; border: none !important; }
+ .pro-hdr-btn.blue-tint { color: #38bdf8 !important; border-color: rgba(56, 189, 248, 0.35) !important; background: rgba(56, 189, 248, 0.1) !important; }
+ .pro-hdr-btn.purple-tint { color: #c084fc !important; border-color: rgba(192, 132, 252, 0.35) !important; background: rgba(192, 132, 252, 0.1) !important; }
+ body.bars-hidden header { transform: translateY(-100%); opacity: 0; pointer-events: none; }
+ body.bars-hidden .sticky-folder-top { transform: translateY(-165%); opacity: 0; pointer-events: none; }
+ button { border: none; border-radius: 7px; padding: 7px 10px; font-weight: 600; cursor: pointer; font-size: 12px; transition: transform 0.1s; }
+ button:active { transform: scale(0.95); }
+ .btn-primary { background: var(--accent); color: var(--accent-text); }
+ .btn-blue { background: var(--blue); color: #fff; }
+ .btn-green { background: var(--green); color: #fff; }
+ .btn-red { background: var(--red); color: #fff; }
+ .btn-gray { background: var(--card2); color: var(--text); border: 1px solid var(--border); }
+ .btn-purple { background: var(--purple); color: #fff; }
+ .container { padding: 12px; max-width: 650px; margin: auto; padding-bottom: 95px; }
+ input[type="text"], input[type="password"], textarea, select {
+ width: 100%; background: var(--card); color: var(--text); border: 1px solid var(--border);
+ border-radius: 8px; padding: 10px; font-size: 14px; outline: none;
+ }
+ input:focus, textarea:focus { border-color: var(--accent); }
+
+ /* Lock Screen & Banking Pin-Pad + Keyboard Input */
+ #lockScreen {
+ position: fixed; inset: 0; background: var(--bg); background-size: cover; background-position: center;
+ z-index: 9999; display: flex; justify-content: center; align-items: center; padding: 20px;
+ }
+ .lock-box {
+ background: var(--card); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.16);
+ border-radius: 24px !important; box-shadow: 0 18px 45px rgba(0,0,0,0.65) !important;
+ width: 100%; max-width: 335px !important; padding: 20px !important; text-align: center;
+ }
+ .lock-box h3 { margin: 0 0 6px; color: var(--accent); font-size: 19px; }
+ .lock-input-wrap { position: relative; margin-bottom: 8px; }
+ .lock-input { text-align: center; font-size: 17px !important; letter-spacing: 3px; padding: 10px 36px 10px 12px !important; border-radius: 12px !important; }
+ .lock-eye-btn { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: transparent; color: var(--muted); font-size: 16px; padding: 4px 6px; }
+ .pin-dots { display: flex; justify-content: center; gap: 10px; margin: 8px 0 12px; min-height: 18px; flex-wrap: wrap; }
+ .pin-dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--accent); background: transparent; transition: all 0.15s ease; }
+ .pin-dot.filled { background: var(--accent); box-shadow: 0 0 10px var(--accent); transform: scale(1.15); }
+ .numpad-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-top: 6px; }
+ .num-btn { background: var(--card2); color: var(--text); border: 1px solid var(--border); border-radius: 14px; height: 48px; font-size: 19px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+ .num-btn:active { background: var(--accent); color: #000; transform: scale(0.93); }
+ .num-btn.ok-btn { background: var(--green); color: #fff; font-size: 16px; }
+ .num-btn.del-btn { background: rgba(244, 67, 54, 0.18); color: #ff6b6b; border-color: rgba(244, 67, 54, 0.35); }
+
+ /* Home & Folder Styles */
+ .daily-stat-pill {
+ background: linear-gradient(135deg, rgba(76, 175, 80, 0.16), rgba(33, 150, 243, 0.16));
+ border: 1px solid rgba(76, 175, 80, 0.35); border-radius: 12px; padding: 8px 12px;
+ margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; font-size: 12.5px;
+ }
+ .new-note-box { display: flex; gap: 6px; margin-bottom: 10px; }
+ .global-search-box { margin-bottom: 12px; }
+ .global-results { background: var(--card); backdrop-filter: blur(8px); border: 1px solid var(--accent); border-radius: 8px; max-height: 220px; overflow-y: auto; margin-top: 6px; padding: 6px; }
+ .g-res-item { padding: 8px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: 13px; }
+ .g-res-folder { font-size: 11px; color: var(--accent); font-weight: bold; }
+ .folder-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+ .folder-card { background: var(--card); backdrop-filter: blur(6px); border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 10px; padding: 10px 8px 8px; display: flex; flex-direction: column; justify-content: space-between; min-height: 98px; cursor: pointer; }
+ .folder-card.pinned { border-top-color: var(--green); }
+ .folder-top { display: flex; justify-content: space-between; align-items: flex-start; }
+ .folder-menu-btn { background: transparent; color: var(--muted); padding: 2px 5px; font-size: 15px; }
+ .folder-title { font-size: 13px; font-weight: bold; margin: 6px 0 4px; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+ .folder-meta { font-size: 10px; color: var(--muted); margin-bottom: 5px; }
+ .progress-track { width: 100%; height: 4px; background: var(--card2); border-radius: 4px; overflow: hidden; }
+ .progress-fill { height: 100%; background: var(--green); }
+
+ /* Inside Folder */
+ .sticky-folder-top {
+ position: sticky; top: 47px; z-index: 120; background: var(--bg);
+ padding: 6px 0 4px; border-bottom: 1px solid var(--border); margin-bottom: 8px;
+ transition: transform 0.32s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.25s ease !important;
+ will-change: transform;
+ }
+ body.has-wallpaper .sticky-folder-top { background: rgba(15, 15, 15, 0.72); backdrop-filter: blur(8px); padding: 6px; border-radius: 0 0 10px 10px; }
+ .stats-bar { background: var(--card); padding: 6px 8px; border-radius: 8px; display: flex; justify-content: space-around; margin-bottom: 6px; font-size: 12px; border: 1px solid var(--border); }
+ .toolbar, .filter-bar { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 6px; align-items: center; }
+ .filter-btn { flex: 1; background: var(--card2); color: var(--muted); border: 1px solid var(--border); padding: 5px; font-size: 11px; }
+ .filter-btn.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+ .folder-power-bar { display: flex; gap: 5px; margin-bottom: 6px; align-items: center; }
+ .folder-power-bar input { padding: 6px 10px !important; font-size: 12px !important; border-radius: 8px !important; }
+ .folder-pinned-bar { background: var(--card); border: 1px solid var(--accent); border-radius: 8px; padding: 7px; margin-bottom: 8px; }
+ .folder-pinned-title { font-size: 11px; font-weight: bold; color: var(--accent); margin-bottom: 4px; }
+ .pinned-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+ .pinned-chip { background: var(--card2); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font-size: 12px; white-space: nowrap; max-width: 185px; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+ .slider-nav { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+ .slider-nav::-webkit-scrollbar { display: none; }
+ .slide-tab { background: var(--card2); color: var(--muted); border: 1px solid var(--border); padding: 5px 10px; border-radius: 20px; font-size: 11px; white-space: nowrap; flex-shrink: 0; }
+ .slide-tab.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+ .slide-tab.closed-box::after { content: " 🔒"; font-size: 10px; }
+ .slider-wrapper { display: flex; align-items: flex-start !important; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; gap: 12px; scrollbar-width: none; }
+ .slider-wrapper::-webkit-scrollbar { display: none; }
+ .slide-page { min-width: 100%; max-width: 100%; scroll-snap-align: start; background: var(--card); backdrop-filter: blur(6px); border: 1px solid var(--border); border-radius: 10px; padding: 8px; }
+ .slide-page:not(.active-slide-page) .slide-items-body { display: none !important; }
+ .slide-page.collapsed-view .slide-items-body { display: none; }
+ .slide-collapsed-summary {
+ display: flex; justify-content: space-between; align-items: center;
+ padding: 12px 10px; background: var(--bg); border-radius: 8px;
+ font-size: 13px; color: var(--muted); cursor: pointer; border: 1px dashed var(--border);
+ }
+ .slide-header { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; background: var(--card2); border-radius: 7px; margin-bottom: 8px; font-size: 12px; font-weight: bold; }
+
+ /* Items & 5 Font Styles */
+ .item {
+ position: relative; display: flex; justify-content: space-between; align-items: center;
+ background: rgba(18, 18, 18, 0.72); padding: 9px 9px; margin-top: 10px; margin-bottom: 8px;
+ border-radius: 8px; border-left: 4px solid #666; user-select: none;
+ transition: transform 0.2s ease, background-color 0.2s ease; touch-action: pan-y;
+ }
+ body.theme-light .item { background: rgba(245, 247, 250, 0.85); }
+ .item.marked { background: rgba(76, 175, 80, 0.18); border-left-color: var(--green); }
+ .item.marked .text, .item.marked .link-text { text-decoration: line-through; color: #81c784; }
+ .item.box-pinned { border-left-color: var(--accent); }
+ .item.highlight-jump { outline: 2px solid var(--accent); background: rgba(255, 152, 0, 0.25); }
+ .reaction-badge {
+ position: absolute; top: -16px !important; left: 0px !important; right: auto !important;
+ background: var(--card2); border: 1px solid var(--accent); border-radius: 12px;
+ padding: 1px 7px !important; font-size: 13px !important; box-shadow: 0 2px 6px rgba(0,0,0,0.4); z-index: 5;
+ }
+ .item-left { display: flex; align-items: flex-start; flex: 1; min-width: 0; margin-right: 6px; }
+ .bulk-chk { margin-right: 7px; margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); }
+ .line-num { color: var(--muted); font-size: 11px; margin-right: 6px; margin-top: 2px; }
+ .text-wrap { flex: 1; min-width: 0; position: relative; }
+ .text { word-break: break-all; font-family: 'Courier New', monospace; font-weight: 600; font-size: 13.5px; }
+ .link-text { color: #4fc3f7; text-decoration: underline; cursor: pointer; word-break: break-all; font-family: 'Courier New', monospace; font-weight: 600; font-size: 13.5px; }
+ body.font-sans .text, body.font-sans .link-text { font-family: 'Segoe UI', Roboto, Arial, sans-serif; font-weight: 700; font-size: 14.5px; letter-spacing: 0.2px; }
+ body.font-rounded .text, body.font-rounded .link-text { font-family: 'Trebuchet MS', 'Segoe UI', sans-serif; font-weight: 700; font-size: 14.5px; }
+ body.font-readable .text, body.font-readable .link-text { font-family: Verdana, Geneva, sans-serif; font-weight: 600; font-size: 13.8px; }
+ body.font-serif .text, body.font-serif .link-text { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; font-size: 15px; }
+ body.font-mono .text, body.font-mono .link-text { font-family: 'Courier New', Courier, monospace; font-weight: 700; font-size: 14px; }
+ .item-note { font-size: 11.5px; color: var(--accent); margin-top: 3px; font-weight: 500; word-break: break-word; }
+ .item-time { font-size: 9.5px; color: var(--muted); margin-top: 2px; }
+ .actions { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
+ .btn-copy { background: var(--accent); color: var(--accent-text); padding: 6px 10px; }
+ .item.marked .btn-copy { background: var(--green); color: #fff; }
+ .btn-icon { background: var(--card2); color: var(--text); padding: 6px 8px; border: 1px solid var(--border); }
+
+ /* Bottom Bar, Floating Copy Next & Undo */
+ .bottom-chat-bar { position: fixed; bottom: 0; left: 0; right: 0; padding: 8px 12px; background: linear-gradient(to top, rgba(0,0,0,0.85), transparent); z-index: 550; display: flex; justify-content: center; }
+ .chat-pill { width: 100%; max-width: 630px; background: var(--card2); border: 1px solid var(--border); border-radius: 28px; padding: 5px 8px; display: flex; align-items: center; gap: 6px; box-shadow: 0 4px 16px rgba(0,0,0,0.5); backdrop-filter: blur(10px); }
+ .pill-plus-btn { width: 34px; height: 34px; border-radius: 50%; background: var(--card); color: var(--text); border: 1px solid var(--border); font-size: 18px; padding: 0; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+ .pill-paste-btn { width: 34px; height: 34px; border-radius: 50%; background: var(--card); color: var(--accent); border: 1px solid var(--border); font-size: 14px; padding: 0; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+ .pill-input { flex: 1; background: transparent !important; border: none !important; color: var(--text); font-size: 14px; padding: 6px 4px !important; resize: none; max-height: 80px; outline: none; }
+ .pill-send-btn { width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: var(--accent-text); font-size: 15px; padding: 0; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+ #floatingCopyNext {
+ position: fixed; bottom: 72px; right: 16px; z-index: 560;
+ background: linear-gradient(135deg, var(--accent), #ff5722); color: #000;
+ border: 2px solid rgba(255,255,255,0.35); border-radius: 50px;
+ padding: 11px 18px; font-size: 13.5px; font-weight: 800;
+ box-shadow: 0 6px 20px rgba(0,0,0,0.55); display: flex; align-items: center; gap: 6px;
+ cursor: grab; user-select: none; touch-action: none !important;
+ }
+ #floatingCopyNext .next-badge { background: rgba(0,0,0,0.22); color: #fff; padding: 2px 7px; border-radius: 12px; font-size: 11px; }
+ #sendUndoToastBtn {
+ position: fixed; bottom: 132px !important; left: 14px !important; z-index: 600 !important;
+ background: var(--purple); color: #fff; border: 1px solid rgba(255,255,255,0.3);
+ border-radius: 25px; padding: 9px 15px; font-size: 12.5px; font-weight: 700;
+ box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+ }
+
+ /* Modals, Menus, Tools & Splash */
+ .context-menu { position: fixed; background: var(--card); border: 1px solid var(--accent); border-radius: 10px; box-shadow: 0 8px 25px rgba(0,0,0,0.65); z-index: 2500; min-width: 185px; overflow: hidden; }
+ .context-item { padding: 11px 14px; font-size: 13px; color: var(--text); border-bottom: 1px solid var(--border); cursor: pointer; }
+ .modal-backdrop { position: fixed; inset: 0; background: rgba(5, 8, 15, 0.78) !important; backdrop-filter: blur(8px) !important; z-index: 3000; display: flex; justify-content: center; align-items: center; padding: 14px; }
+ .modal-card { background: rgba(24, 28, 38, 0.94) !important; backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.16) !important; border-radius: 20px !important; box-shadow: 0 20px 50px rgba(0,0,0,0.75) !important; width: 100%; max-width: 400px; max-height: 88vh; overflow-y: auto; padding: 16px; }
+ body.theme-light .modal-card { background: rgba(255, 255, 255, 0.95) !important; border: 1px solid rgba(0, 0, 0, 0.12) !important; }
+ .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 12px; }
+ .modal-header h3 { margin: 0; font-size: 16px; color: var(--accent); }
+ .modal-close { background: var(--red); color: #fff; width: 28px; height: 28px; border-radius: 50%; padding: 0; font-size: 14px; }
+ .setting-row { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+ .setting-label { font-size: 13px; font-weight: bold; margin-bottom: 6px; display: block; }
+ .emoji-bar { display: flex; justify-content: space-around; background: var(--card2); padding: 8px; border-radius: 12px; margin-bottom: 12px; }
+ .emoji-opt { font-size: 22px; cursor: pointer; padding: 4px; border-radius: 8px; }
+ .emoji-opt.selected { background: var(--accent); }
+ .custom-emoji-row { display: flex; gap: 6px; margin-bottom: 10px; align-items: center; }
+ .custom-emoji-input { width: 65px !important; text-align: center; font-size: 20px !important; padding: 6px !important; }
+ .bulk-bar { position: fixed; bottom: 0; left: 0; right: 0; background: var(--card); border-top: 2px solid var(--accent); padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; z-index: 650; }
+ .calc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+ .calc-btn { padding: 12px; font-size: 15px; background: var(--card2); color: var(--text); border: 1px solid var(--border); }
+ .calc-btn.op { background: var(--accent); color: var(--accent-text); }
+ .st-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 10px; }
+ .st-opt-btn { background: var(--card2); color: var(--muted); border: 1px solid var(--border); padding: 8px; border-radius: 10px; font-size: 11.5px; text-align: left; }
+ .st-opt-btn.active { background: rgba(255, 152, 0, 0.16); color: var(--accent); border-color: var(--accent); }
+ #toast { position: fixed; bottom: 75px; left: 50%; transform: translateX(-50%); background: #222; color: #fff; border: 1px solid var(--accent); padding: 8px 16px; border-radius: 20px; font-size: 13px; z-index: 99999; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+ #toast.show { opacity: 1; }
+ .hidden { display: none !important; }
+
+ /* Opening Splash Animation */
+ #smartSplashOverlay { position: fixed; inset: 0; background: radial-gradient(circle at center, #131b2e 0%, #070a12 100%); z-index: 999999; display: flex; flex-direction: column; justify-content: center; align-items: center; transition: opacity 0.45s ease, transform 0.45s ease; animation: splashAutoDismiss 0.45s ease 1.6s forwards; }
+ #smartSplashOverlay.fade-out { opacity: 0; transform: scale(1.06); pointer-events: none; }
+ .splash-logo-wrap { position: relative; width: 96px; height: 96px; border-radius: 26px; background: linear-gradient(145deg, #1b2234, #0f1420); border: 1.5px solid rgba(255, 152, 0, 0.45); display: flex; justify-content: center; align-items: center; box-shadow: 0 0 35px rgba(255, 152, 0, 0.35); animation: splashShift 1.7s ease forwards; }
+ .splash-ring { position: absolute; inset: -8px; border-radius: 32px; border: 2px solid transparent; border-top-color: #ff9800; border-bottom-color: #4CAF50; animation: splashSpin 1.6s linear infinite; }
+ .splash-title { margin-top: 20px; font-size: 25px; font-weight: 800; color: #ff9800; animation: textShift 1.7s ease forwards; }
+ .splash-bar { width: 130px; height: 3.5px; background: rgba(255,255,255,0.1); border-radius: 10px; margin-top: 16px; overflow: hidden; }
+ .splash-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #ff9800, #4CAF50); animation: barLoad 1.65s ease-out forwards; }
+ @keyframes splashShift { 0% { transform: scale(0.6); opacity: 0; } 40% { transform: scale(1.04); opacity: 1; border-color: #ff9800; } 100% { transform: scale(1); border-color: #4CAF50; box-shadow: 0 0 40px rgba(76, 175, 80, 0.5); } }
+ @keyframes textShift { 0% { opacity: 0; } 40% { opacity: 1; color: #ff9800; } 100% { color: #4CAF50; } }
+ @keyframes splashSpin { 100% { transform: rotate(360deg); } }
+ @keyframes barLoad { 100% { width: 100%; } }
+ @keyframes splashAutoDismiss { 0% { opacity: 1; visibility: visible; pointer-events: auto; } 99% { opacity: 0; visibility: visible; pointer-events: none; } 100% { opacity: 0; visibility: hidden; pointer-events: none; } }
+</style>
+</head>
+<body>
+
+<div id="smartSplashOverlay">
+ <div class="splash-logo-wrap">
+ <div class="splash-ring"></div>
+ <span style="font-size:42px;">📝</span>
+ </div>
+ <div class="splash-title">Smart Note</div>
+ <div class="splash-bar"><div class="splash-fill"></div></div>
+</div>
+
+<div id="lockScreen">
+ <div class="lock-box">
+ <div style="font-size: 34px; margin-bottom: 6px;">🔐</div>
+ <h3 id="lockTitle">স্পেশাল সিক্রেট কোড</h3>
+ <p id="lockDesc" style="color:var(--muted); font-size:12.5px; margin:0 0 12px;">লগইন বা নতুন ভল্ট খুলতে আপনার স্পেশাল কোড দিন</p>
+ <div class="lock-input-wrap">
+ <input type="password" id="pinInput" class="lock-input" placeholder="Special Code..." maxlength="24" oninput="syncPinDotsFromInput()" onkeyup="if(event.key==='Enter') handleLockSubmit()">
+ <button type="button" class="lock-eye-btn" onclick="togglePinVisibility()" title="Show/Hide">👁️</button>
+ </div>
+ <div class="pin-dots" id="pinDotsDisplay"></div>
+ <div class="numpad-grid" id="bankingNumpad"></div>
+ <button class="btn-primary" style="width:100%; padding:10px; font-size:13.5px; margin-top:10px;" onclick="handleLockSubmit()" id="lockSubmitBtn">আনলক ও ক্লাউড সিঙ্ক</button>
+ </div>
+</div>
+
+<header>
+ <div style="display:flex; align-items:center; gap:8px;">
+ <button id="backBtn" class="btn-gray hidden" onclick="goHome()">← ব্যাক</button>
+ <h2 id="headerTitle" ondblclick="promptHiddenVault()">Smart Note</h2>
+ </div>
+ <div class="header-actions">
+ <button id="onlineGroupBtn" class="pro-hdr-btn blue-tint" onclick="openOnlineGroupModal()">
+ <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+ <span>Group</span>
+ </button>
+ <button id="homeCleanBtn" class="pro-hdr-btn purple-tint" onclick="openChatCleanModal()">
+ <svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z"/></svg>
+ <span>Tools</span>
+ </button>
+ <button class="pro-hdr-btn" style="width:36px; padding:0;" onclick="openCalcModal()" title="ক্যালকুলেটর">
+ <svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01M12 10h.01M8 10h.01M12 14h.01M8 14h.01M12 18h.01M8 18h.01"/></svg>
+ </button>
+ <button id="trashBtn" class="pro-hdr-btn" style="width:36px; padding:0;" onclick="openTrashModal()" title="ট্র্যাশ বিন">
+ <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+ </button>
+ <button id="settingsBtn" class="pro-hdr-btn accent-glow" style="width:36px; padding:0;" onclick="openSettingsModal()" title="সেটিংস">
+ <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+ </button>
+ </div>
+</header>
+
+<div class="container">
+ <div id="homeView">
+ <div class="daily-stat-pill" id="dailyWorkBanner"></div>
+
+ <div class="new-note-box">
+ <input type="text" id="newNoteTitle" placeholder="নতুন ফোল্ডারের নাম লিখুন..." onkeyup="if(event.key==='Enter') createNote()">
+ <button class="btn-primary" id="createFolderBtn" onclick="createNote()">+ তৈরি</button>
+ </div>
+
+ <div class="global-search-box">
+ <input type="text" id="globalSearchInput" placeholder="🔍 সব ফোল্ডারে নম্বর বা লিংক খুঁজুন..." onkeyup="runGlobalSearch()">
+ <div id="globalSearchResults" class="global-results hidden"></div>
+ </div>
+
+ <div id="hiddenVaultBanner" class="hidden" style="background:var(--card2); border:1px solid var(--accent); padding:8px 12px; border-radius:8px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center;">
+ <span style="font-size:12px; color:var(--accent); font-weight:bold;" id="vaultBannerTxt">🕵️ সিক্রেট হাইড ফোল্ডার মোড</span>
+ <button class="btn-red" style="padding:4px 8px; font-size:11px;" onclick="exitHiddenVault()" id="vaultExitBtn">বের হন</button>
+ </div>
+
+ <div id="notesList" class="folder-grid"></div>
+ </div>
+
+ <div id="noteView" class="hidden">
+ <div class="sticky-folder-top">
+ <div class="stats-bar">
+  <span><span id="lblTotal">মোট</span>: <b id="statTotal">0</b></span>
+  <span style="color:var(--green);"><span id="lblMarked">মার্কড</span>: <b id="statMarked">0</b></span>
+  <span style="color:var(--accent);"><span id="lblLeft">বাকি</span>: <b id="statLeft">0</b></span>
+ </div>
+
+ <div class="toolbar">
+  <button class="btn-primary hidden" onclick="copyNextUnmarked()" id="topCopyNextBtn">⚡ Copy Next</button>
+  <button class="btn-gray" onclick="toggleBulkMode()" id="bulkModeBtn">☑️ সিলেক্ট</button>
+  <button class="btn-gray" onclick="removeDuplicates()" id="dedupBtn">ডুপ্লিকেট বাদ</button>
+  <button id="undoBtn" class="btn-purple hidden" onclick="undoAction()">↺ Undo</button>
+ </div>
+
+ <div class="filter-bar">
+  <button class="filter-btn active" id="f-all" onclick="setFilter('all')">সব (All)</button>
+  <button class="filter-btn" id="f-unmarked" onclick="setFilter('unmarked')">বাকি (Unmarked)</button>
+  <button class="filter-btn" id="f-marked" onclick="setFilter('marked')">মার্কড (Marked)</button>
+ </div>
+
+ <div class="folder-power-bar">
+  <input type="text" id="inFolderSearchInput" placeholder="🔍 ফোল্ডারে খুঁজুন..." oninput="filterInsideFolder(this.value)">
+  <button class="btn-gray" style="padding:6px 8px; font-size:11px; white-space:nowrap;" onclick="resetAllMarksInFolder()">↺ Reset</button>
+  <button class="btn-blue" style="padding:6px 8px; font-size:11px; white-space:nowrap;" onclick="openFolderExportModal()">📤 Export</button>
+ </div>
+
+ <div id="sliderNav" class="slider-nav"></div>
+ </div>
+
+ <div id="folderPinnedBar" class="folder-pinned-bar hidden">
+ <div class="folder-pinned-title" id="pinnedBarTitle">📌 পিন করা টেক্সট (ট্যাপ করলে বক্সে যাবে)</div>
+ <div id="folderPinnedChips" class="pinned-chips"></div>
+ </div>
+
+ <div id="sliderWrapper" class="slider-wrapper"></div>
+ </div>
+</div>
+
+<div id="bottomChatBar" class="bottom-chat-bar hidden">
+ <div class="chat-pill">
+ <button class="pill-plus-btn" onclick="openBulkPasteModal()" title="বাল্ক পেস্ট">+</button>
+ <textarea id="quickLineInput" class="pill-input" rows="1" placeholder="নতুন লাইন লিখুন বা পেস্ট করুন..." onkeydown="if(event.key==='Enter' && !event.shiftKey){ event.preventDefault(); addQuickLines(); }"></textarea>
+ <button type="button" class="pill-paste-btn" onclick="pasteToQuickInput()" title="পেস্ট">📋</button>
+ <button class="pill-send-btn" onclick="addQuickLines()" title="যোগ করুন">➤</button>
+ </div>
+</div>
+
+<button id="floatingCopyNext" class="hidden">⚡ Copy Next <span class="next-badge" id="floatNextNum">#1</span></button>
+<button id="sendUndoToastBtn" class="hidden"></button>
+
+<div id="bulkActionBar" class="bulk-bar hidden">
+ <span style="font-size:12px; font-weight:bold;"><b id="bulkCount">0</b> <span id="lblSelected">টি সিলেক্টেড</span></span>
+ <div style="display:flex; gap:5px;">
+ <button class="btn-primary" onclick="bulkCopySelected()" id="bCopyBtn">কপি</button>
+ <button class="btn-green" onclick="bulkMarkSelected()" id="bMarkBtn">মার্ক</button>
+ <button class="btn-red" onclick="bulkDeleteSelected()" id="bDelBtn">ডিলিট</button>
+ <button class="btn-gray" onclick="toggleBulkMode()">✕</button>
+ </div>
+</div>
+
+<div id="contextMenu" class="context-menu hidden"></div>
+<div id="modalContainer"></div>
+<div id="toast">Copied!</div>
+
+<script>
+ const FULL_FB_URL = 'https://smart-note-e5e60-default-rtdb.asia-southeast1.firebasedatabase.app';
+ const THIRTY_MINS = 30 * 60 * 1000;
+
+ let notes = JSON.parse(localStorage.getItem('smartCopyNotes')) || [];
+ let trashNotes = JSON.parse(localStorage.getItem('smartCopyTrash')) || [];
+ let appSettings = JSON.parse(localStorage.getItem('smartCopySettings')) || {
+ passcode: '', cloudCodeHash: '', theme: 'dark', wallpaper: '', lang: 'bn',
+ fontStyle: 'sans', recentEmojis: ['❤️', '👍', '🔥', '✅', '⭐', '❌', '⚠️'],
+ myUserName: '', savedGroups: [], lastBackup: Date.now()
+ };
+
+ appSettings.fbUrl = FULL_FB_URL;
+ if (!appSettings.fontStyle) appSettings.fontStyle = 'sans';
+ if (!appSettings.recentEmojis) appSettings.recentEmojis = ['❤️', '👍', '🔥', '✅', '⭐', '❌', '⚠️'];
+ if (!appSettings.savedGroups) appSettings.savedGroups = [];
+ if (!appSettings.myUserName) appSettings.myUserName = '';
+
+ let currentNoteId = null;
+ let currentFilter = 'all';
+ let activeSlideIndex = 0;
+ let lastCopiedIndex = -1;
+ let undoBackup = null;
+ let showHiddenFolders = false;
+ let bulkMode = false;
+ let selectedIndices = new Set();
+ let idleTimer = null;
+ let closedBoxes = {};
+ let cloudSyncTimer = null;
+
+ // Live Group State
+ let activeGroupId = null;
+ let activeGroupPass = '';
+ let groupSyncTimer = null;
+ let lastGroupHash = '';
+
+ const isEn = () => (appSettings.lang === 'en');
+
+ const i18n = {
+ bn: {
+ back: '← ব্যাক', newFolder: 'নতুন ফোল্ডারের নাম লিখুন...', create: '+ তৈরি',
+ gSearch: '🔍 সব ফোল্ডারে নম্বর বা লিংক খুঁজুন...', total: 'মোট', marked: 'মার্কড', left: 'বাকি',
+ select: '☑️ সিলেক্ট', dedup: 'ডুপ্লিকেট বাদ', fAll: 'সব (All)', fUnmarked: 'বাকি (Unmarked)',
+ fMarked: 'মার্কড (Marked)', pinnedBar: '📌 পিন করা টেক্সট (ট্যাপ করলে বক্সে যাবে)',
+ quickPh: 'নতুন লাইন লিখুন বা পেস্ট করুন...', selected: 'টি সিলেক্টেড',
+ copy: 'কপি', mark: 'মার্ক', del: 'ডিলিট'
+ },
+ en: {
+ back: '← Back', newFolder: 'New folder name...', create: '+ Create',
+ gSearch: '🔍 Search numbers or links across folders...', total: 'Total', marked: 'Marked', left: 'Left',
+ select: '☑️ Select', dedup: 'Remove Dupes', fAll: 'All', fUnmarked: 'Unmarked',
+ fMarked: 'Marked', pinnedBar: '📌 Pinned Items (Tap to jump)',
+ quickPh: 'Type or paste new line...', selected: 'Selected',
+ copy: 'Copy', mark: 'Mark', del: 'Delete'
+ }
+ };
+
+ function applyLanguage() {
+ const t = i18n[appSettings.lang || 'bn'];
+ document.getElementById('backBtn').innerText = t.back;
+ document.getElementById('newNoteTitle').placeholder = t.newFolder;
+ document.getElementById('createFolderBtn').innerText = t.create;
+ document.getElementById('globalSearchInput').placeholder = t.gSearch;
+ document.getElementById('lblTotal').innerText = t.total;
+ document.getElementById('lblMarked').innerText = t.marked;
+ document.getElementById('lblLeft').innerText = t.left;
+ document.getElementById('bulkModeBtn').innerText = t.select;
+ document.getElementById('dedupBtn').innerText = t.dedup;
+ document.getElementById('f-all').innerText = t.fAll;
+ document.getElementById('f-unmarked').innerText = t.fUnmarked;
+ document.getElementById('f-marked').innerText = t.fMarked;
+ document.getElementById('pinnedBarTitle').innerText = t.pinnedBar;
+ document.getElementById('quickLineInput').placeholder = t.quickPh;
+ document.getElementById('lblSelected').innerText = t.selected;
+ document.getElementById('bCopyBtn').innerText = t.copy;
+ document.getElementById('bMarkBtn').innerText = t.mark;
+ document.getElementById('bDelBtn').innerText = t.del;
+ }
+
+ function saveAll() {
+ const localOnly = notes.filter(n => !n.isOnline);
+ localStorage.setItem('smartCopyNotes', JSON.stringify(localOnly));
+ localStorage.setItem('smartCopyTrash', JSON.stringify(trashNotes));
+ localStorage.setItem('smartCopySettings', JSON.stringify(appSettings));
+
+ if (activeGroupId && currentNoteId === 'online_' + activeGroupId) {
+ pushGroupToCloud();
+ }
+
+ if (appSettings.cloudCodeHash) {
+ clearTimeout(cloudSyncTimer);
+ cloudSyncTimer = setTimeout(async () => {
+  const uHash = appSettings.cloudCodeHash;
+  try {
+  await fetch(`${FULL_FB_URL}/users/${uHash}/notes.json`, {
+  method: 'PUT',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(notes.filter(n => !n.isOnline))
+  });
+  await fetch(`${FULL_FB_URL}/users/${uHash}/trashNotes.json`, {
+  method: 'PUT',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(trashNotes)
+  });
+  } catch (e) {}
+ }, 1000);
+ }
+ }
+
+ function showToast(msg) {
+ const t = document.getElementById('toast');
+ t.innerText = msg;
+ t.classList.add('show');
+ if (navigator.vibrate) navigator.vibrate(35);
+ setTimeout(() => t.classList.remove('show'), 1800);
+ }
+
+ function applyThemeAndWallpaper() {
+ document.body.className = '';
+ if (appSettings.theme === 'light') document.body.classList.add('theme-light');
+ if (appSettings.theme === 'ocean') document.body.classList.add('theme-ocean');
+ document.body.classList.add('font-' + (appSettings.fontStyle || 'sans'));
+ const lockEl = document.getElementById('lockScreen');
+ if (appSettings.wallpaper) {
+ document.body.style.backgroundImage = `url('${appSettings.wallpaper}')`;
+ lockEl.style.backgroundImage = `url('${appSettings.wallpaper}')`;
+ document.body.classList.add('has-wallpaper');
+ } else {
+ document.body.style.backgroundImage = 'none';
+ lockEl.style.backgroundImage = 'none';
+ }
+ }
+
+ // === Splash Screen Dismissal ===
+ setTimeout(() => {
+ const sp = document.getElementById('smartSplashOverlay');
+ if (sp) {
+ sp.classList.add('fade-out');
+ setTimeout(() => {
+  if (sp) {
+  sp.style.display = 'none';
+  sp.remove();
+  }
+ }, 450);
+ }
+ }, 1600);
+
+ // === Single Special Code Login, Cloud Sync & Banking Pin-Pad ===
+ async function hashSpecialCode(str) {
+ try {
+ if (window.crypto && window.crypto.subtle) {
+  const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+ }
+ } catch (e) {}
+ const utf8 = unescape(encodeURIComponent(String(str)));
+ const words = [];
+ for (let i = 0; i < utf8.length; i++) {
+ words[i >> 2] = (words[i >> 2] || 0) | ((utf8.charCodeAt(i) & 0xff) << (24 - (i % 4) * 8));
+ }
+ const bitLen = utf8.length * 8;
+ words[bitLen >> 5] = (words[bitLen >> 5] || 0) | (0x80 << (24 - (bitLen % 32)));
+ words[(((bitLen + 64) >> 9) << 4) + 15] = bitLen;
+ const K = [
+ 0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+ 0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+ 0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+ 0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+ 0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+ 0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+ 0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+ 0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+ ];
+ let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+ const rotr = (n, x) => (x >>> n) | (x << (32 - n));
+ for (let i = 0; i < words.length; i += 16) {
+ const W = new Array(64);
+ for (let t = 0; t < 16; t++) W[t] = words[i + t] | 0;
+ for (let t = 16; t < 64; t++) {
+  const s0 = rotr(7, W[t - 15]) ^ rotr(18, W[t - 15]) ^ (W[t - 15] >>> 3);
+  const s1 = rotr(17, W[t - 2]) ^ rotr(19, W[t - 2]) ^ (W[t - 2] >>> 10);
+  W[t] = (W[t - 16] + s0 + W[t - 7] + s1) | 0;
+ }
+ let [a, b, c, d, e, f, g, h] = H;
+ for (let t = 0; t < 64; t++) {
+  const S1 = rotr(6, e) ^ rotr(11, e) ^ rotr(25, e);
+  const ch = (e & f) ^ ((~e) & g);
+  const temp1 = (h + S1 + ch + K[t] + W[t]) | 0;
+  const S0 = rotr(2, a) ^ rotr(13, a) ^ rotr(22, a);
+  const maj = (a & b) ^ (a & c) ^ (b & c);
+  const temp2 = (S0 + maj) | 0;
+  h = g; g = f; f = e; e = (d + temp1) | 0;
+  d = c; c = b; b = a; a = (temp1 + temp2) | 0;
+ }
+ H = [
+  (H[0]+a)|0, (H[1]+b)|0, (H[2]+c)|0, (H[3]+d)|0,
+  (H[4]+e)|0, (H[5]+f)|0, (H[6]+g)|0, (H[7]+h)|0
+ ];
+ }
+ return H.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');
+ }
+
+ (function buildBankingNumpad() {
+ const pad = document.getElementById('bankingNumpad');
+ if (!pad) return;
+ ['1','2','3','4','5','6','7','8','9','⌫','0','✓'].forEach(k => {
+ const b = document.createElement('button');
+ b.type = 'button';
+ b.className = 'num-btn' + (k === '✓' ? ' ok-btn' : (k === '⌫' ? ' del-btn' : ''));
+ b.innerText = k;
+ b.onclick = () => {
+  if (navigator.vibrate) navigator.vibrate(25);
+  const inp = document.getElementById('pinInput');
+  if (k === '⌫') inp.value = inp.value.slice(0, -1);
+  else if (k === '✓') handleLockSubmit();
+  else if (inp.value.length < 24) {
+  inp.value += k;
+  if (appSettings.cloudCodeHash && appSettings.passcode && inp.value === appSettings.passcode) {
+  setTimeout(() => { handleLockSubmit(); syncPinDotsFromInput(); }, 120);
+  }
+  }
+  syncPinDotsFromInput();
+ };
+ pad.appendChild(b);
+ });
+ })();
+
+ function syncPinDotsFromInput() {
+ const val = document.getElementById('pinInput').value;
+ const dw = document.getElementById('pinDotsDisplay');
+ if (!dw) return;
+ const cnt = Math.max(4, Math.min(12, val.length));
+ let h = '';
+ for (let i = 0; i < cnt; i++) {
+ h += `<span class="pin-dot ${i < val.length ? 'filled' : ''}"></span>`;
+ }
+ dw.innerHTML = h;
+ if (appSettings.cloudCodeHash && appSettings.passcode && val === appSettings.passcode) {
+ setTimeout(() => {
+  if (!document.getElementById('lockScreen').classList.contains('hidden')) {
+  handleLockSubmit();
+  }
+ }, 120);
+ }
+ }
+
+ function togglePinVisibility() {
+ const inp = document.getElementById('pinInput');
+ inp.type = inp.type === 'password' ? 'text' : 'password';
+ }
+
+ function initLockScreen() {
+ const lastUnl = parseInt(localStorage.getItem('smartNoteUnlockedAt')) || 0;
+ const lockScreen = document.getElementById('lockScreen');
+
+ if (appSettings.cloudCodeHash && (Date.now() - lastUnl < THIRTY_MINS)) {
+ lockScreen.classList.add('hidden');
+ resetIdleTimer();
+ return;
+ }
+
+ if (!appSettings.cloudCodeHash) {
+ document.getElementById('lockTitle').innerText = isEn() ? 'Special Secret Code' : 'স্পেশাল সিক্রেট কোড';
+ document.getElementById('lockDesc').innerText = isEn()
+  ? 'Enter your special code to restore or create your cloud vault'
+  : 'লগইন বা নতুন ক্লাউড ভল্ট খুলতে আপনার স্পেশাল কোড দিন';
+ document.getElementById('lockSubmitBtn').innerText = isEn() ? 'Unlock & Sync Vault' : 'আনলক ও ক্লাউড সিঙ্ক';
+ } else {
+ document.getElementById('lockTitle').innerText = isEn() ? 'Vault Locked' : 'ভল্ট লক করা আছে';
+ document.getElementById('lockDesc').innerText = isEn()
+  ? 'Enter your special secret code to unlock'
+  : 'অ্যাপ আনলক করতে আপনার স্পেশাল সিক্রেট কোড দিন';
+ document.getElementById('lockSubmitBtn').innerText = isEn() ? 'Unlock' : 'আনলক করুন';
+ }
+ document.getElementById('pinInput').value = '';
+ syncPinDotsFromInput();
+ lockScreen.classList.remove('hidden');
+ }
+
+ let isUnlockBusy = false;
+ async function handleLockSubmit() {
+ if (isUnlockBusy) return;
+ const inp = document.getElementById('pinInput');
+ const val = inp.value.trim();
+ if (!val) return alert(isEn() ? 'Please enter your Special Secret Code!' : 'দয়া করে আপনার স্পেশাল সিক্রেট কোড লিখুন!');
+
+ const btn = document.getElementById('lockSubmitBtn');
+
+ if (appSettings.cloudCodeHash) {
+ const enteredHash = await hashSpecialCode(val);
+ if (enteredHash === appSettings.cloudCodeHash || val === appSettings.passcode) {
+  appSettings.passcode = val;
+  appSettings.cloudCodeHash = enteredHash;
+  localStorage.setItem('smartNoteUnlockedAt', String(Date.now()));
+  saveAll();
+  document.getElementById('lockScreen').classList.add('hidden');
+  checkBackupReminder();
+  resetIdleTimer();
+ } else {
+  alert(isEn() ? 'Wrong Special Code! Please try again.' : 'ভুল স্পেশাল কোড! আবার চেষ্টা করুন।');
+  inp.value = '';
+  syncPinDotsFromInput();
+ }
+ return;
+ }
+
+ // Fresh Special Code Login / Auto Cloud Restore or Create
+ isUnlockBusy = true;
+ btn.disabled = true;
+ btn.innerText = isEn() ? '⏳ Checking Cloud Vault...' : '⏳ ক্লাউড ভল্ট যাচাই হচ্ছে...';
+
+ try {
+ const codeHash = await hashSpecialCode(val);
+ const res = await fetch(`${FULL_FB_URL}/users/${codeHash}.json`);
+ if (!res.ok) throw new Error('Network response was not ok');
+ const userData = await res.json();
+
+ if (userData && (userData.notes || userData.trashNotes || userData.profile)) {
+  notes = Array.isArray(userData.notes) ? userData.notes : [];
+  trashNotes = Array.isArray(userData.trashNotes) ? userData.trashNotes : [];
+  showToast(isEn() ? '☁️ Cloud Vault restored & unlocked!' : '☁️ সব ডাটা ক্লাউড থেকে রিস্টোর ও আনলক হয়েছে!');
+ } else {
+  const cleanLocal = notes.filter(n => !n.isOnline);
+  const putRes = await fetch(`${FULL_FB_URL}/users/${codeHash}.json`, {
+  method: 'PUT',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+  profile: { createdAt: Date.now() },
+  notes: cleanLocal,
+  trashNotes: trashNotes
+  })
+  });
+  if (!putRes.ok) throw new Error('Firebase Put Error');
+  showToast(isEn() ? '✅ New Cloud Vault created & unlocked!' : '✅ নতুন ক্লাউড ভল্ট তৈরি ও আনলক হয়েছে!');
+ }
+
+ appSettings.cloudCodeHash = codeHash;
+ appSettings.passcode = val;
+ localStorage.setItem('smartNoteUnlockedAt', String(Date.now()));
+ localStorage.setItem('smartCopyNotes', JSON.stringify(notes.filter(n => !n.isOnline)));
+ localStorage.setItem('smartCopyTrash', JSON.stringify(trashNotes));
+ localStorage.setItem('smartCopySettings', JSON.stringify(appSettings));
+
+ document.getElementById('lockScreen').classList.add('hidden');
+ renderHome();
+ checkBackupReminder();
+ resetIdleTimer();
+ } catch (e) {
+ alert(isEn() ? 'Connection error! Check internet or Firebase Rules.' : 'Firebase-এ কানেক্ট হচ্ছে না! ইন্টারনেট বা Firebase Rules চেক করুন।');
+ } finally {
+ isUnlockBusy = false;
+ btn.disabled = false;
+ btn.innerText = isEn() ? 'Unlock & Sync Vault' : 'আনলক ও ক্লাউড সিঙ্ক';
+ }
+ }
+
+ function lockAppNow() {
+ localStorage.removeItem('smartNoteUnlockedAt');
+ closeModal();
+ initLockScreen();
+ }
+
+ function logoutSpecialCode() {
+ if (!confirm(isEn()
+ ? 'Log out / change Special Code? (All data remains safely backed up in Firebase under your code)'
+ : 'লগআউট বা কোড পরিবর্তন করবেন? (ক্লাউডে আপনার সব ডাটা সুরক্ষিত থাকবে)')) return;
+ delete appSettings.cloudCodeHash;
+ appSettings.passcode = '';
+ localStorage.removeItem('smartNoteUnlockedAt');
+ notes = [];
+ trashNotes = [];
+ currentNoteId = null;
+ localStorage.setItem('smartCopyNotes', '[]');
+ localStorage.setItem('smartCopyTrash', '[]');
+ localStorage.setItem('smartCopySettings', JSON.stringify(appSettings));
+ closeModal();
+ goHome();
+ initLockScreen();
+ }
+
+ function resetIdleTimer() {
+ clearTimeout(idleTimer);
+ idleTimer = setTimeout(() => {
+ localStorage.removeItem('smartNoteUnlockedAt');
+ initLockScreen();
+ }, 5 * 60 * 1000);
+ }
+ ['click', 'touchstart', 'keypress'].forEach(ev => document.addEventListener(ev, resetIdleTimer));
+
+ function checkBackupReminder() {
+ const twelveHours = 12 * 60 * 60 * 1000;
+ if (Date.now() - (appSettings.lastBackup || 0) >= twelveHours) {
+ openModal('⏰ ব্যাকআপ রিমাইন্ডার', `
+  <p style="font-size:13px; color:var(--muted); margin-top:0;">গত ১২ ঘণ্টার বেশি সময় ধরে আপনি ম্যানুয়াল ব্যাকআপ নেননি। অতিরিক্ত সুরক্ষার জন্য ব্যাকআপ ফাইল শেয়ার বা সেভ করতে পারেন।</p>
+  <button class="btn-primary" style="width:100%; padding:10px; margin-bottom:8px;" onclick="closeModal(); shareOrExportBackup();">📤 এখনই ব্যাকআপ শেয়ার করুন</button>
+  <button class="btn-gray" style="width:100%;" onclick="closeModal()">পরে করবো</button>
+ `);
+ }
+ }
+
+ async function shareOrExportBackup() {
+ const jsonStr = JSON.stringify({ notes: notes.filter(n => !n.isOnline), trashNotes }, null, 2);
+ const fileName = `SmartNote_Backup_${new Date().toISOString().slice(0,10)}.json`;
+ appSettings.lastBackup = Date.now();
+ saveAll();
+ try {
+ const file = new File([jsonStr], fileName, { type: 'application/json' });
+ if (navigator.canShare && navigator.canShare({ files: [file] })) {
+  await navigator.share({ title: 'Smart Note Backup', files: [file] });
+  showToast('ব্যাকআপ শেয়ার সম্পন্ন!');
+  return;
+ }
+ } catch (e) {}
+ const dl = document.createElement('a');
+ dl.href = "data:text/json;charset=utf-8," + encodeURIComponent(jsonStr);
+ dl.download = fileName;
+ dl.click();
+ showToast('ব্যাকআপ ফাইল ডাউনলোড হয়েছে!');
+ }
+
+ function importBackup(event) {
+ const file = event.target.files[0];
+ if (!file) return;
+ const reader = new FileReader();
+ reader.onload = function(e) {
+ try {
+  const parsed = JSON.parse(e.target.result);
+  if (Array.isArray(parsed)) notes = parsed;
+  else if (parsed.notes) { notes = parsed.notes; trashNotes = parsed.trashNotes || []; }
+  saveAll(); renderHome(); closeModal();
+  showToast('ব্যাকআপ রিস্টোর সফল হয়েছে!');
+ } catch (err) { alert('ভুল ব্যাকআপ ফাইল!'); }
+ };
+ reader.readAsText(file);
+ }
+
+ // === Smart Data Tools (Chat Cleaner, Numbers, Links, Prefix/Suffix, Sequence) ===
+ let currentSmartTool = 'cleaner';
+ function openChatCleanModal() {
+ currentSmartTool = 'cleaner';
+ const addBtn = currentNoteId ? `<button class="btn-blue" style="flex:1; padding:9px;" onclick="insertSmartToolToFolder()">➕ ${isEn() ? 'Add to List' : 'লিস্টে দিন'}</button>` : '';
+ openModal('✨ Smart Data Tools', `
+ <div class="st-grid">
+  <button class="st-opt-btn active" id="st-cleaner" onclick="selectSmartTool('cleaner')">🧹 Chat / SMS Cleaner</button>
+  <button class="st-opt-btn" id="st-numbers" onclick="selectSmartTool('numbers')">📞 Extract Numbers</button>
+  <button class="st-opt-btn" id="st-links" onclick="selectSmartTool('links')">🔗 Extract Links</button>
+  <button class="st-opt-btn" id="st-prefix" onclick="selectSmartTool('prefix')">➕ Prefix / Suffix</button>
+  <button class="st-opt-btn" id="st-seq" onclick="selectSmartTool('seq')" style="grid-column:1/-1;">🔢 Auto Sequence / Serial Generator</button>
+ </div>
+ <div id="stExtraControls" class="hidden" style="margin-bottom:8px; background:var(--card2); padding:8px; border-radius:10px;"></div>
+ <textarea id="smartToolInput" rows="5" placeholder="${isEn() ? 'Paste your text, messages or numbers here...' : 'এখানে আপনার টেক্সট, মেসেজ বা নম্বর পেস্ট করুন...'}"></textarea>
+ <div style="display:flex; gap:6px; margin-top:8px;">
+  <button class="btn-primary" style="flex:1; padding:9px;" onclick="executeSmartTool()">⚡ ${isEn() ? 'Process' : 'প্রসেস'}</button>
+  <button class="btn-green" style="flex:1; padding:9px;" onclick="copySmartToolResult()">📋 ${isEn() ? 'Copy' : 'কপি'}</button>
+  ${addBtn}
+ </div>
+ `);
+ }
+
+ function selectSmartTool(mode) {
+ currentSmartTool = mode;
+ ['cleaner','numbers','links','prefix','seq'].forEach(m => {
+ const b = document.getElementById('st-' + m);
+ if (b) b.classList.toggle('active', m === mode);
+ });
+ const extra = document.getElementById('stExtraControls');
+ const box = document.getElementById('smartToolInput');
+ extra.classList.add('hidden');
+ if (mode === 'prefix') {
+ extra.classList.remove('hidden');
+ extra.innerHTML = '<div style="display:flex; gap:6px;"><input type="text" id="stPrefixVal" placeholder="সামনে যোগ (+88)"><input type="text" id="stSuffixVal" placeholder="পিছনে যোগ"></div>';
+ } else if (mode === 'seq') {
+ extra.classList.remove('hidden');
+ box.placeholder = 'প্রসেস চাপলে এখানে জেনারেট হওয়া সিরিয়াল দেখাবে...';
+ extra.innerHTML = '<div style="display:flex; gap:5px; margin-bottom:5px;"><input type="text" id="seqPrefix" placeholder="Prefix (যেমন: ID-)"><input type="text" id="seqSuffix" placeholder="Suffix"></div><div style="display:flex; gap:5px;"><input type="text" id="seqStart" value="1" placeholder="শুরু (1)"><input type="text" id="seqEnd" value="20" placeholder="শেষ (20)"></div>';
+ }
+ }
+
+ function executeSmartTool() {
+ const box = document.getElementById('smartToolInput');
+ const raw = box.value;
+ if (currentSmartTool === 'cleaner') {
+ box.value = raw.split('
+
+').map(line => {
+  let s = line.trim();
+  s = s.replace(/^[?d{1,4}[/-.]d{1,2}[/-.]d{2,4},?s+d{1,2}:d{2}(?::d{2})?s*(?:AM|PM|am|pm)?]?s*(?:-s*)?[^:]+:s*/i, '');
+  s = s.replace(/^.*,s*[d{1,2}.d{1,2}.d{2,4}s+d{1,2}:d{2}]s*/i, '');
+  s = s.replace(/^Forwarded from .*$/i, '');
+  return s.trim();
+ }).filter(Boolean).join('
+
+');
+ } else if (currentSmartTool === 'numbers') {
+ const matches = raw.match(/(?:+?d[ds-]{6,16}d)/g) || [];
+ const cleanNums = matches.map(m => m.replace(/[s-]/g, ''));
+ box.value = cleanNums.length ? Array.from(new Set(cleanNums)).join('
+
+') : 'কোনো নম্বর পাওয়া যায়নি!';
+ } else if (currentSmartTool === 'links') {
+ const lMatches = raw.match(/(?:https?://|www.)[^s<>"']+/gi) || [];
+ box.value = lMatches.length ? Array.from(new Set(lMatches)).join('
+
+') : 'কোনো লিংক পাওয়া যায়নি!';
+ } else if (currentSmartTool === 'prefix') {
+ const pre = document.getElementById('stPrefixVal').value || '';
+ const suf = document.getElementById('stSuffixVal').value || '';
+ box.value = raw.split('
+
+').map(l => l.trim()).filter(Boolean).map(l => pre + l + suf).join('
+
+');
+ } else if (currentSmartTool === 'seq') {
+ const sPre = document.getElementById('seqPrefix').value || '';
+ const sSuf = document.getElementById('seqSuffix').value || '';
+ const start = parseInt(document.getElementById('seqStart').value) || 1;
+ const end = Math.min(start + 1000, parseInt(document.getElementById('seqEnd').value) || 10);
+ const padLen = String(end).length;
+ const out = [];
+ for (let i = start; i <= end; i++) out.push(sPre + String(i).padStart(padLen, '0') + sSuf);
+ box.value = out.join('
+
+');
+ }
+ showToast('✨ প্রসেস সম্পন্ন হয়েছে!');
+ }
+
+ function copySmartToolResult() {
+ const val = document.getElementById('smartToolInput').value.trim();
+ if (!val) return;
+ navigator.clipboard.writeText(val);
+ showToast('📋 রেজাল্ট কপি হয়েছে!');
+ }
+
+ function insertSmartToolToFolder() {
+ const val = document.getElementById('smartToolInput').value.trim();
+ if (!val || !currentNoteId) return;
+ const note = notes.find(n => n.id === currentNoteId);
+ const stamp = getNowStamp();
+ const lines = val.split('
+
+').map(l => l.trim()).filter(Boolean);
+ lines.forEach(line => {
+ note.items.push({ text: line, marked: false, boxPin: false, folderPin: false, emoji: '', note: '', time: stamp });
+ });
+ saveAll(); closeModal(); renderNoteItems();
+ showToast(`${lines.length} টি লাইন ফোল্ডারে যোগ হয়েছে!`);
+ }
+
+ // === Daily Work Counter ===
+ function getTodayKey() { return new Date().toISOString().slice(0, 10); }
+ function updateDailyBanner() {
+ if (!appSettings.dailyStats || appSettings.dailyStats.date !== getTodayKey()) {
+ appSettings.dailyStats = { date: getTodayKey(), count: 0 };
+ saveAll();
+ }
+ const banner = document.getElementById('dailyWorkBanner');
+ if (banner) {
+ banner.innerHTML = `<span>🔥 <b>${isEn() ? "Today's Work:" : 'আজকের কাজ:'}</b></span><span style="color:var(--green); font-weight:800; font-size:14px;">${appSettings.dailyStats.count} ${isEn() ? 'Copy-Marks' : 'টি কপি-মার্ক'}</span>`;
+ }
+ }
+
+ // === Home View & Folders ===
+ function renderHome() {
+ updateDailyBanner();
+ const list = document.getElementById('notesList');
+ list.innerHTML = '';
+ document.getElementById('hiddenVaultBanner').classList.toggle('hidden', !showHiddenFolders);
+
+ let visibleNotes = notes.filter(n => showHiddenFolders ? n.hidden : !n.hidden);
+ visibleNotes.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+
+ if (visibleNotes.length === 0) {
+ list.innerHTML = `<p style="grid-column:1/-1; text-align:center; color:var(--muted); margin-top:30px;">${showHiddenFolders ? 'কোনো হাইড করা ফোল্ডার নেই।' : 'কোনো ফোল্ডার নেই। ওপরে নাম লিখে তৈরি করুন।'}</p>`;
+ return;
+ }
+
+ visibleNotes.forEach(note => {
+ const total = note.items.length;
+ const marked = note.items.filter(i => i.marked).length;
+ const pct = total === 0 ? 0 : Math.round((marked / total) * 100);
+
+ const div = document.createElement('div');
+ div.className = 'folder-card' + (note.pinned ? ' pinned' : '');
+ div.onclick = () => openNote(note.id);
+ div.innerHTML = `
+  <div>
+  <div class="folder-top">
+  <span style="font-size:17px;">${note.pinned ? '📌' : '📁'}</span>
+  <button class="folder-menu-btn" onclick="event.stopPropagation(); openFolderMenu(event, '${note.id}')">⋮</button>
+  </div>
+  <div class="folder-title">${note.title}</div>
+  </div>
+  <div>
+  <div class="folder-meta">${marked}/${total} (${pct}%)</div>
+  <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+  </div>
+ `;
+ list.appendChild(div);
+ });
+ }
+
+ function createNote() {
+ const titleInput = document.getElementById('newNoteTitle');
+ const title = titleInput.value.trim() || 'Untitled Folder';
+ const newNote = { id: Date.now().toString(), title, pinned: false, hidden: showHiddenFolders, items: [] };
+ notes.unshift(newNote);
+ titleInput.value = '';
+ saveAll();
+ openNote(newNote.id);
+ }
+
+ function openFolderMenu(e, id) {
+ const note = notes.find(n => n.id === id);
+ showContextMenu(e.clientX, e.clientY, [
+ { label: note.pinned ? (isEn() ? '📌 Unpin Folder' : '📌 আনপিন করুন') : (isEn() ? '📌 Pin Folder' : '📌 ফোল্ডার পিন করুন'), action: () => { note.pinned = !note.pinned; saveAll(); renderHome(); } },
+ { label: isEn() ? '✏️ Rename Folder' : '✏️ নাম পরিবর্তন', action: () => {
+  const name = prompt(isEn() ? 'Enter new name:' : 'নতুন নাম লিখুন:', note.title);
+  if (name && name.trim()) { note.title = name.trim(); saveAll(); renderHome(); }
+ }},
+ { label: note.hidden ? (isEn() ? '👁️ Unhide Folder' : '👁️ Unhide করুন') : (isEn() ? '🕵️ Hide Folder' : '🕵️ Hide (গোপন) করুন'), action: () => {
+  note.hidden = !note.hidden; saveAll(); renderHome();
+  showToast(isEn() ? (note.hidden ? 'Folder hidden' : 'Folder unhidden') : (note.hidden ? 'ফোল্ডার হাইড হয়েছে' : 'ফোল্ডার আনহাইড হয়েছে'));
+ }},
+ { label: isEn() ? '🗑️ Move to Trash' : '🗑️ ট্র্যাশে পাঠান', action: () => {
+  trashNotes.unshift(note);
+  notes = notes.filter(n => n.id !== id);
+  saveAll(); renderHome();
+  showToast(isEn() ? 'Moved to Trash' : 'ফোল্ডার ট্র্যাশে পাঠানো হয়েছে');
+ }}
+ ]);
+ }
+
+ async function promptHiddenVault() {
+ if (showHiddenFolders) return exitHiddenVault();
+ const code = prompt(isEn() ? 'Enter Special Secret Code for hidden folders:' : 'সিক্রেট হাইড ফোল্ডার দেখতে স্পেশাল কোড দিন:');
+ if (code === null) return;
+ const h = await hashSpecialCode(code.trim());
+ if (code.trim() === appSettings.passcode || (appSettings.cloudCodeHash && h === appSettings.cloudCodeHash)) {
+ showHiddenFolders = true;
+ renderHome();
+ showToast('সিক্রেট ফোল্ডার আনলক হয়েছে');
+ } else {
+ alert('ভুল পাসকোড!');
+ }
+ }
+
+ function exitHiddenVault() { showHiddenFolders = false; renderHome(); }
+
+ function runGlobalSearch() {
+ const q = document.getElementById('globalSearchInput').value.trim().toLowerCase();
+ const resBox = document.getElementById('globalSearchResults');
+ if (!q) { resBox.classList.add('hidden'); return; }
+ resBox.innerHTML = '';
+ let count = 0;
+
+ notes.forEach(note => {
+ if (note.hidden && !showHiddenFolders) return;
+ note.items.forEach((item, idx) => {
+  if (item.text.toLowerCase().includes(q)) {
+  count++;
+  const div = document.createElement('div');
+  div.className = 'g-res-item';
+  div.innerHTML = `<div class="g-res-folder">📁 ${note.title} (লাইন ${idx + 1})</div><div>${item.text}</div>`;
+  div.onclick = () => {
+  document.getElementById('globalSearchInput').value = '';
+  resBox.classList.add('hidden');
+  openNote(note.id, idx);
+  };
+  resBox.appendChild(div);
+  }
+ });
+ });
+
+ if (count === 0) resBox.innerHTML = '<div class="g-res-item" style="color:var(--muted);">কিছু পাওয়া যায়নি</div>';
+ resBox.classList.remove('hidden');
+ }
+
+ function getNowStamp() {
+ const d = new Date();
+ return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) + ', ' +
+   d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+ }
+
+ // === Inside Note View ===
+ function openNote(id, targetItemIdx = null) {
+ currentNoteId = id;
+ currentFilter = 'all';
+ bulkMode = false;
+ lastCopiedIndex = -1;
+ selectedIndices.clear();
+ undoBackup = null;
+ document.getElementById('undoBtn').classList.add('hidden');
+ document.getElementById('bulkActionBar').classList.add('hidden');
+ const sInp = document.getElementById('inFolderSearchInput');
+ if (sInp) sInp.value = '';
+
+ const note = notes.find(n => n.id === id);
+ document.getElementById('headerTitle').innerText = note.title;
+ document.getElementById('backBtn').classList.remove('hidden');
+ document.getElementById('homeCleanBtn').classList.add('hidden');
+ document.getElementById('homeView').classList.add('hidden');
+ document.getElementById('noteView').classList.remove('hidden');
+ document.getElementById('bottomChatBar').classList.remove('hidden');
+ document.getElementById('floatingCopyNext').classList.remove('hidden');
+
+ const totalGroups = Math.max(1, Math.ceil(note.items.length / 100));
+ activeSlideIndex = targetItemIdx !== null ? Math.floor(targetItemIdx / 100) : (totalGroups - 1);
+
+ updateFilterUI();
+ renderNoteItems(targetItemIdx);
+ saveAppState();
+ }
+
+ function goHome() {
+ clearInterval(groupSyncTimer);
+ activeGroupId = null;
+ notes = notes.filter(n => !n.isOnline);
+ const lBtn = document.getElementById('leaveGrpBtn');
+ if (lBtn) lBtn.remove();
+
+ currentNoteId = null;
+ bulkMode = false;
+ document.getElementById('headerTitle').innerText = 'Smart Note';
+ document.getElementById('backBtn').classList.add('hidden');
+ document.getElementById('homeCleanBtn').classList.remove('hidden');
+ document.getElementById('noteView').classList.add('hidden');
+ document.getElementById('bottomChatBar').classList.add('hidden');
+ document.getElementById('bulkActionBar').classList.add('hidden');
+ document.getElementById('floatingCopyNext').classList.add('hidden');
+ document.getElementById('sendUndoToastBtn').classList.add('hidden');
+ document.getElementById('homeView').classList.remove('hidden');
+ renderHome();
+ saveAppState();
+ }
+
+ // Send Undo Toast
+ let lastSendCnt = 0, lastSendNoteId = null, sendUndoTimer = null;
+ document.getElementById('sendUndoToastBtn').onclick = function() {
+ if (!lastSendCnt || currentNoteId !== lastSendNoteId) return;
+ const note = notes.find(n => n.id === currentNoteId);
+ if (note && note.items.length >= lastSendCnt) {
+ note.items.splice(note.items.length - lastSendCnt, lastSendCnt);
+ saveAll();
+ renderNoteItems();
+ showToast('নতুন লাইন মুছে ফেলা হয়েছে!');
+ }
+ this.classList.add('hidden');
+ lastSendCnt = 0;
+ };
+
+ function showSendUndo(count) {
+ lastSendCnt = count;
+ lastSendNoteId = currentNoteId;
+ const btn = document.getElementById('sendUndoToastBtn');
+ btn.innerText = `↺ Undo (${count}টি যোগ হয়েছে)`;
+ btn.classList.remove('hidden');
+ clearTimeout(sendUndoTimer);
+ sendUndoTimer = setTimeout(() => btn.classList.add('hidden'), 7000);
+ }
+
+ async function pasteToQuickInput() {
+ try {
+ const clipText = await navigator.clipboard.readText();
+ if (!clipText) return showToast('ক্লিপবোর্ড খালি আছে!');
+ const inp = document.getElementById('quickLineInput');
+ inp.value = inp.value ? (inp.value + '
+
+' + clipText) : clipText;
+ inp.focus();
+ showToast('📋 পেস্ট হয়েছে!');
+ } catch (e) {
+ alert('বক্সে ট্যাপ করে Paste করুন।');
+ }
+ }
+
+ function addQuickLines() {
+ const box = document.getElementById('quickLineInput');
+ const raw = box.value.trim();
+ if (!raw) return;
+ const note = notes.find(n => n.id === currentNoteId);
+ const stamp = getNowStamp();
+ const existingSet = new Set(note.items.map(i => i.text.trim()));
+ const lines = raw.split('
+
+').map(l => l.trim().replace(/s+/g, ' ')).filter(l => l !== '');
+ const dupCount = lines.filter(l => existingSet.has(l)).length;
+
+ lines.forEach(line => {
+ note.items.push({ text: line, marked: false, boxPin: false, folderPin: false, emoji: '', note: '', time: stamp });
+ });
+ box.value = '';
+ saveAll();
+ saveAppState();
+ activeSlideIndex = Math.max(1, Math.ceil(note.items.length / 100)) - 1;
+ renderNoteItems(note.items.length - 1);
+ showToast(`${lines.length} টি লাইন যোগ হয়েছে!`);
+ if (lines.length > 0) showSendUndo(lines.length);
+ if (dupCount > 0) setTimeout(() => showToast(`⚠️ সতর্কতা: ${dupCount} টি ডুপ্লিকেট লাইন আগে থেকেই ছিল!`), 600);
+ }
+
+ function openBulkPasteModal() {
+ openModal(isEn() ? '📋 Bulk Paste Lines' : '📋 একসাথে অনেক লাইন যোগ করুন', `
+ <textarea id="modalBulkArea" rows="6" placeholder="${isEn() ? 'Paste all numbers or links here...' : 'এখানে সব নম্বর বা লিংক Paste করুন...'}"></textarea>
+ <button class="btn-green" style="width:100%; margin-top:8px; padding:10px;" onclick="saveModalBulk()">${isEn() ? '✓ Save to List' : '✓ লিস্টে সেভ করুন'}</button>
+ `);
+ }
+
+ function saveModalBulk() {
+ const raw = document.getElementById('modalBulkArea').value.trim();
+ if (!raw) return;
+ const note = notes.find(n => n.id === currentNoteId);
+ const stamp = getNowStamp();
+ const lines = raw.split('
+
+').map(l => l.trim().replace(/s+/g, ' ')).filter(l => l !== '');
+ lines.forEach(line => {
+ note.items.push({ text: line, marked: false, boxPin: false, folderPin: false, emoji: '', note: '', time: stamp });
+ });
+ saveAll();
+ closeModal();
+ activeSlideIndex = Math.max(1, Math.ceil(note.items.length / 100)) - 1;
+ renderNoteItems();
+ showToast(`${lines.length} টি লাইন সেভ হয়েছে!`);
+ if (lines.length > 0) showSendUndo(lines.length);
+ }
+
+ function formatTextOrLink(text) {
+ const trimmed = text.trim();
+ if (/^(https?://|www.)S+$/i.test(trimmed)) {
+ const href = trimmed.startsWith('http') ? trimmed : 'https://' + trimmed;
+ return `<a class="link-text" href="${href}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${trimmed}</a>`;
+ }
+ return `<span class="text">${text}</span>`;
+ }
+
+ function updateFloatBadge() {
+ const note = notes.find(n => n.id === currentNoteId);
+ if (!note) return;
+ let nextIdx = -1;
+ for (let i = lastCopiedIndex + 1; i < note.items.length; i++) {
+ if (!note.items[i].marked) { nextIdx = i; break; }
+ }
+ if (nextIdx === -1) nextIdx = note.items.findIndex(i => !i.marked);
+ const b = document.getElementById('floatNextNum');
+ if (b) b.innerText = nextIdx === -1 ? '✓' : ('#' + (nextIdx + 1));
+ }
+
+ function toggleBoxCollapse(gIndex) {
+ const key = `${currentNoteId}_${gIndex}`;
+ closedBoxes[key] = !closedBoxes[key];
+ renderNoteItems();
+ }
+
+ function renderNoteItems(highlightIdx = null) {
+ const note = notes.find(n => n.id === currentNoteId);
+ if (!note) return;
+ const total = note.items.length;
+ const marked = note.items.filter(i => i.marked).length;
+ document.getElementById('statTotal').innerText = total;
+ document.getElementById('statMarked').innerText = marked;
+ document.getElementById('statLeft').innerText = total - marked;
+
+ const pinnedBar = document.getElementById('folderPinnedBar');
+ const pinnedChips = document.getElementById('folderPinnedChips');
+ pinnedChips.innerHTML = '';
+ let hasFolderPin = false;
+ note.items.forEach((item, idx) => {
+ if (item.folderPin) {
+  hasFolderPin = true;
+  const chip = document.createElement('div');
+  chip.className = 'pinned-chip';
+  chip.innerHTML = `<span>📌</span><span>${item.text}</span>`;
+  chip.onclick = () => jumpToLine(idx);
+  pinnedChips.appendChild(chip);
+ }
+ });
+ pinnedBar.classList.toggle('hidden', !hasFolderPin);
+
+ const nav = document.getElementById('sliderNav');
+ const wrapper = document.getElementById('sliderWrapper');
+ nav.innerHTML = '';
+ wrapper.innerHTML = '';
+
+ const totalGroups = Math.max(1, Math.ceil(total / 100));
+ if (activeSlideIndex >= totalGroups) activeSlideIndex = totalGroups - 1;
+
+ for (let g = 0; g < totalGroups; g++) {
+ const start = g * 100;
+ const end = Math.min(start + 100, total);
+ const groupItems = note.items.slice(start, end);
+ const gMarked = groupItems.filter(i => i.marked).length;
+ const isClosedBox = (end - start) === 100;
+ const isCollapsed = !!closedBoxes[`${currentNoteId}_${g}`];
+
+ const tab = document.createElement('button');
+ tab.className = `slide-tab ${g === activeSlideIndex ? 'active' : ''} ${isClosedBox ? 'closed-box' : ''}`;
+ tab.innerText = total === 0 ? (isEn() ? 'Box 1 (Empty)' : 'বক্স ১ (খালি)') : `${start + 1}-${end}`;
+ tab.onclick = () => scrollToSlide(g);
+ nav.appendChild(tab);
+
+ const page = document.createElement('div');
+ page.className = 'slide-page' + (g === activeSlideIndex ? ' active-slide-page' : '') + (isCollapsed ? ' collapsed-view' : '');
+ page.id = `slide-page-${g}`;
+
+ let groupEntries = [];
+ for (let i = start; i < end; i++) groupEntries.push({ item: note.items[i], realIndex: i });
+ groupEntries.sort((a, b) => (b.item.boxPin ? 1 : 0) - (a.item.boxPin ? 1 : 0));
+
+ let rowsHTML = '';
+ groupEntries.forEach(({ item, realIndex }) => {
+  if (currentFilter === 'unmarked' && item.marked) return;
+  if (currentFilter === 'marked' && !item.marked) return;
+  const isChecked = selectedIndices.has(realIndex) ? 'checked' : '';
+  const hlClass = (highlightIdx === realIndex) ? 'highlight-jump' : '';
+
+  rowsHTML += `
+  <div class="item ${item.marked ? 'marked' : ''} ${item.boxPin ? 'box-pinned' : ''} ${hlClass}" id="item-row-${realIndex}"
+   ontouchstart="startPressTimer(${realIndex})" ontouchend="cancelPressTimer()" ontouchmove="cancelPressTimer()"
+   onmousedown="startPressTimer(${realIndex})" onmouseup="cancelPressTimer()" onmouseleave="cancelPressTimer()">
+  ${item.emoji ? `<div class="reaction-badge" onclick="openReactionModal(${realIndex})">${item.emoji}</div>` : ''}
+  <div class="item-left">
+   ${bulkMode ? `<input type="checkbox" class="bulk-chk" ${isChecked} onchange="toggleSelectLine(${realIndex})">` : ''}
+   <span class="line-num">${item.boxPin ? '📌' : (realIndex + 1) + '.'}</span>
+   <div class="text-wrap">
+   ${formatTextOrLink(item.text)}
+   ${item.note ? `<div class="item-note">↳ ${item.note}</div>` : ''}
+   ${item.time ? `<div class="item-time">🕒 ${item.time}</div>` : ''}
+   </div>
+  </div>
+  <div class="actions">
+   <button class="btn-copy" onclick="copyAndMark(${realIndex})">${item.marked ? '✓' : 'Copy'}</button>
+   <button class="btn-icon" onclick="editItem(${realIndex})">✎</button>
+   <button class="btn-icon" onclick="openItemMenu(event, ${realIndex})">⋮</button>
+  </div>
+  </div>`;
+ });
+
+ if (rowsHTML === '') {
+  rowsHTML = `<p style="text-align:center; color:var(--muted); font-size:13px; padding:25px 0;">নিচের ইনবক্স বারে লিখে নতুন লাইন যোগ করুন।</p>`;
+ }
+
+ page.innerHTML = `
+  <div class="slide-header">
+  <span>📦 ${isEn() ? 'Box' : 'বক্স'} ${g + 1} (${total === 0 ? '0' : (start + 1) + ' - ' + end})</span>
+  <div style="display:flex; align-items:center; gap:6px;">
+  <span style="color:${isClosedBox ? 'var(--green)' : 'var(--accent)'}; font-size:11px;">${isClosedBox ? (isEn() ? '🔒 Full' : '🔒 ১০০ পূর্ণ') : (isEn() ? '✍️ Active' : '✍️ চালু')}</span>
+  <button class="btn-gray" style="padding:3px 8px; font-size:11px;" onclick="toggleBoxCollapse(${g})">${isCollapsed ? (isEn() ? 'Open ▼' : 'খুলুন ▼') : (isEn() ? 'Close ▲' : 'বন্ধ ▲')}</button>
+  </div>
+  </div>
+  <div class="slide-items-body">${rowsHTML}</div>
+ `;
+
+ if (isCollapsed) {
+  const summary = document.createElement('div');
+  summary.className = 'slide-collapsed-summary';
+  summary.onclick = () => toggleBoxCollapse(g);
+  summary.innerHTML = `
+  <span>📋 <b>${isEn() ? 'List View (Closed)' : 'লিস্ট ভিউ (বন্ধ আছে)'}</b> — ${isEn() ? 'Total' : 'মোট'}: ${groupItems.length} | ${isEn() ? 'Marked' : 'মার্কড'}: ${gMarked}</span>
+  <span style="color:var(--accent); font-weight:bold;">${isEn() ? 'Tap to Open' : 'খুলতে ট্যাপ করুন'}</span>
+  `;
+  page.appendChild(summary);
+ }
+
+ wrapper.appendChild(page);
+ }
+
+ const searchInp = document.getElementById('inFolderSearchInput');
+ if (searchInp && searchInp.value.trim()) filterInsideFolder(searchInp.value);
+
+ updateFloatBadge();
+
+ setTimeout(() => {
+ const targetPage = document.getElementById(`slide-page-${activeSlideIndex}`);
+ if (targetPage) wrapper.scrollLeft = targetPage.offsetLeft - wrapper.offsetLeft;
+ if (highlightIdx !== null) {
+  const el = document.getElementById(`item-row-${highlightIdx}`);
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+ }
+ }, 50);
+ }
+
+ document.getElementById('sliderWrapper').addEventListener('scroll', function() {
+ clearTimeout(this._scrollEndTimer);
+ this._scrollEndTimer = setTimeout(() => {
+ const idx = Math.round(this.scrollLeft / this.clientWidth);
+ if (idx !== activeSlideIndex && idx >= 0) {
+  activeSlideIndex = idx;
+  renderNoteItems();
+ }
+ }, 120);
+ });
+
+ // === Reactions & Short Notes ===
+ let pressTimer = null;
+ function startPressTimer(idx) {
+ cancelPressTimer();
+ pressTimer = setTimeout(() => {
+ if (navigator.vibrate) navigator.vibrate(45);
+ openReactionModal(idx);
+ }, 550);
+ }
+ function cancelPressTimer() { clearTimeout(pressTimer); }
+
+ function openReactionModal(idx) {
+ const note = notes.find(n => n.id === currentNoteId);
+ const item = note.items[idx];
+ const recents = appSettings.recentEmojis || ['❤️', '👍', '🔥', '✅', '⭐', '❌', '⚠️'];
+ openModal(isEn() ? '💬 Reaction & Short Note' : '💬 রিঅ্যাকশন ও শর্ট নোট', `
+ <div style="font-size:11px; color:var(--muted); margin-bottom:4px;">${isEn() ? 'Recent Emojis:' : 'সাম্প্রতিক ইমোজি (Recent):'}</div>
+ <div class="emoji-bar" style="flex-wrap:wrap; gap:4px;">
+  ${recents.map(em => `<span class="emoji-opt ${item.emoji===em?'selected':''}" onclick="setItemEmoji(${idx}, '${em}')">${em}</span>`).join('')}
+  <span class="emoji-opt" onclick="setItemEmoji(${idx}, '')" title="Remove">🚫</span>
+ </div>
+ <div class="custom-emoji-row">
+  <input type="text" id="customEmojiInput" class="custom-emoji-input" value="${item.emoji || ''}" placeholder="😀" maxlength="4" oninput="onDirectKeyboardEmoji(${idx}, this.value)">
+  <span style="font-size:12px; color:var(--muted);">${isEn() ? 'Type any emoji from keyboard' : 'কীবোর্ড থেকে যেকোনো ইমোজি দিন'}</span>
+ </div>
+ <label class="setting-label">${isEn() ? 'Short note below line:' : 'লাইনের নিচে ছোট নোট লিখুন:'}</label>
+ <input type="text" id="reactNoteInput" value="${item.note || ''}" placeholder="${isEn() ? 'e.g. Call later / Verified...' : 'যেমন: কল রিসিভ করেনি / ভেরিফাইড...'}">
+ <button class="btn-primary" style="width:100%; margin-top:10px; padding:10px;" onclick="saveItemReactionNote(${idx})">${isEn() ? 'Save' : 'সেভ করুন'}</button>
+ `);
+ }
+
+ function onDirectKeyboardEmoji(idx, val) {
+ const em = val.trim();
+ if (!em) return;
+ const note = notes.find(n => n.id === currentNoteId);
+ note.items[idx].emoji = em;
+ let recents = appSettings.recentEmojis || [];
+ recents = [em, ...recents.filter(e => e !== em)].slice(0, 8);
+ appSettings.recentEmojis = recents;
+ saveAll();
+ renderNoteItems();
+ }
+
+ function setItemEmoji(idx, em) {
+ const note = notes.find(n => n.id === currentNoteId);
+ note.items[idx].emoji = em;
+ if (em) {
+ let recents = appSettings.recentEmojis || [];
+ recents = [em, ...recents.filter(e => e !== em)].slice(0, 8);
+ appSettings.recentEmojis = recents;
+ }
+ saveAll();
+ openReactionModal(idx);
+ renderNoteItems();
+ }
+
+ function saveItemReactionNote(idx) {
+ const note = notes.find(n => n.id === currentNoteId);
+ note.items[idx].note = document.getElementById('reactNoteInput').value.trim();
+ saveAll();
+ closeModal();
+ renderNoteItems();
+ showToast('রিঅ্যাকশন ও নোট সেভ হয়েছে!');
+ }
+
+ function scrollToSlide(gIndex) { activeSlideIndex = gIndex; renderNoteItems(); }
+
+ function jumpToLine(realIndex) {
+ currentFilter = 'all';
+ updateFilterUI();
+ activeSlideIndex = Math.floor(realIndex / 100);
+ renderNoteItems(realIndex);
+ }
+
+ function setFilter(type) { currentFilter = type; updateFilterUI(); renderNoteItems(); }
+ function updateFilterUI() {
+ ['all', 'unmarked', 'marked'].forEach(t => {
+ document.getElementById('f-' + t).classList.toggle('active', currentFilter === t);
+ });
+ }
+
+ // === Copy, Mark & Daily Counter ===
+ function copyAndMark(index) {
+ const note = notes.find(n => n.id === currentNoteId);
+ if (!note || !note.items[index]) return;
+ const wasMarked = note.items[index].marked;
+
+ if (activeGroupId && currentNoteId === 'online_' + activeGroupId) {
+ const who = appSettings.myUserName || 'Member';
+ note.items[index].note = `✓ Marked by ${who}`;
+ }
+
+ const text = note.items[index].text;
+ navigator.clipboard.writeText(text).catch(() => {
+ const el = document.createElement('textarea');
+ el.value = text; document.body.appendChild(el); el.select();
+ document.execCommand('copy'); document.body.removeChild(el);
+ });
+ note.items[index].marked = true;
+ lastCopiedIndex = index;
+
+ if (!wasMarked) {
+ if (!appSettings.dailyStats || appSettings.dailyStats.date !== getTodayKey()) {
+  appSettings.dailyStats = { date: getTodayKey(), count: 0 };
+ }
+ appSettings.dailyStats.count += 1;
+ updateDailyBanner();
+ }
+
+ saveAll();
+ renderNoteItems();
+ showToast(`কপি (${index + 1}): ` + text.slice(0, 18));
+ }
+
+ function copyNextUnmarked() {
+ const note = notes.find(n => n.id === currentNoteId);
+ if (!note || note.items.length === 0) return;
+ let nextIdx = -1;
+ for (let i = lastCopiedIndex + 1; i < note.items.length; i++) {
+ if (!note.items[i].marked) { nextIdx = i; break; }
+ }
+ if (nextIdx === -1) {
+ nextIdx = note.items.findIndex(i => !i.marked);
+ }
+ if (nextIdx === -1) return showToast('সবগুলো মার্কড হয়ে গেছে!');
+ activeSlideIndex = Math.floor(nextIdx / 100);
+ copyAndMark(nextIdx);
+ setTimeout(() => {
+ const el = document.getElementById(`item-row-${nextIdx}`);
+ if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+ }, 80);
+ }
+
+ // === Draggable Floating Copy Next ===
+ (function initDraggableFloatCopy() {
+ const floatBtn = document.getElementById('floatingCopyNext');
+ let isDrag = false, moved = false, sx, sy, il, it;
+ floatBtn.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+ floatBtn.addEventListener('touchmove', (e) => { e.preventDefault(); e.stopPropagation(); }, { passive: false });
+ floatBtn.addEventListener('pointerdown', (e) => {
+ isDrag = true; moved = false; sx = e.clientX; sy = e.clientY;
+ const r = floatBtn.getBoundingClientRect(); il = r.left; it = r.top;
+ floatBtn.setPointerCapture(e.pointerId);
+ });
+ floatBtn.addEventListener('pointermove', (e) => {
+ if (!isDrag) return;
+ const dx = e.clientX - sx, dy = e.clientY - sy;
+ if (Math.abs(dx) > 5 || Math.abs(dy) > 5) moved = true;
+ if (moved) {
+  floatBtn.style.right = 'auto'; floatBtn.style.bottom = 'auto';
+  floatBtn.style.left = Math.max(6, Math.min(il + dx, window.innerWidth - floatBtn.offsetWidth - 6)) + 'px';
+  floatBtn.style.top = Math.max(50, Math.min(it + dy, window.innerHeight - floatBtn.offsetHeight - 6)) + 'px';
+ }
+ });
+ floatBtn.addEventListener('pointerup', (e) => {
+ if (!isDrag) return; isDrag = false; floatBtn.releasePointerCapture(e.pointerId);
+ if (!moved) copyNextUnmarked();
+ });
+ })();
+
+ // === Folder Power Bar (Search, Reset, Export) ===
+ function filterInsideFolder(val) {
+ const q = val.trim().toLowerCase();
+ document.querySelectorAll('#sliderWrapper .item').forEach(row => {
+ row.style.display = (!q || row.innerText.toLowerCase().includes(q)) ? 'flex' : 'none';
+ });
+ }
+
+ function resetAllMarksInFolder() {
+ const note = notes.find(n => n.id === currentNoteId);
+ if (!note || note.items.length === 0) return;
+ if (!confirm('এই ফোল্ডারের সবগুলো মার্ক রিসেট করে আবার আনমার্ক করবেন?')) return;
+ undoBackup = JSON.parse(JSON.stringify(note.items));
+ note.items.forEach(i => i.marked = false);
+ lastCopiedIndex = -1;
+ document.getElementById('undoBtn').classList.remove('hidden');
+ saveAll(); renderNoteItems();
+ showToast('↺ সব লাইন আনমার্ক (Reset) হয়েছে!');
+ }
+
+ function openFolderExportModal() {
+ const note = notes.find(n => n.id === currentNoteId);
+ if (!note) return;
+ const mCount = note.items.filter(i => i.marked).length;
+ const uCount = note.items.filter(i => !i.marked).length;
+ openModal('📤 ফোল্ডার এক্সপোর্ট ও কপি', `
+ <div style="display:flex; flex-direction:column; gap:8px;">
+  <button class="btn-primary" style="padding:10px;" onclick="exportFolderData('all', 'copy')">📋 সব লাইন কপি (${note.items.length})</button>
+  <button class="btn-green" style="padding:10px;" onclick="exportFolderData('marked', 'copy')">✅ শুধু Marked কপি (${mCount})</button>
+  <button class="btn-gray" style="padding:10px;" onclick="exportFolderData('unmarked', 'copy')">⏳ শুধু বাকি (Unmarked) কপি (${uCount})</button>
+  <button class="btn-blue" style="padding:10px;" onclick="exportFolderData('all', 'txt')">💾 .TXT ফাইল ডাউনলোড</button>
+ </div>
+ `);
+ }
+
+ function exportFolderData(type, action) {
+ const note = notes.find(n => n.id === currentNoteId);
+ let list = note.items;
+ if (type === 'marked') list = list.filter(i => i.marked);
+ if (type === 'unmarked') list = list.filter(i => !i.marked);
+ const output = list.map(i => i.text).join('
+
+');
+ if (!output) return alert('কোনো ডেটা নেই!');
+ if (action === 'copy') {
+ navigator.clipboard.writeText(output); closeModal();
+ showToast(`📋 ${list.length} টি লাইন কপি হয়েছে!`);
+ } else {
+ const dl = document.createElement('a');
+ dl.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(output);
+ dl.download = note.title.replace(/s+/g, '_') + '_' + type + '.txt';
+ dl.click(); closeModal();
+ showToast('💾 .TXT ফাইল ডাউনলোড হয়েছে!');
+ }
+ }
+
+ // === Item Editing, Menu, Deduplicate, Bulk & Swipe ===
+ function editItem(index) {
+ const note = notes.find(n => n.id === currentNoteId);
+ const updated = prompt('লেখাটি এডিট করুন:', note.items[index].text);
+ if (updated !== null && updated.trim() !== '') {
+ note.items[index].text = updated.trim();
+ saveAll();
+ renderNoteItems();
+ }
+ }
+
+ function openItemMenu(e, index) {
+ const note = notes.find(n => n.id === currentNoteId);
+ const item = note.items[index];
+ showContextMenu(e.clientX, e.clientY, [
+ { label: isEn() ? '➕ Insert Line Below' : '➕ নিচে নতুন লাইন যোগ করুন', action: () => openInsertBelowModal(index) },
+ { label: isEn() ? '💬 Reaction & Note' : '💬 রিঅ্যাকশন ও নোট', action: () => openReactionModal(index) },
+ { label: item.boxPin ? (isEn() ? '📌 Unpin from Box' : '📌 বক্স থেকে আনপিন') : (isEn() ? '📦 Pin in This Box' : '📦 এই বক্সে পিন করুন'), action: () => {
+  item.boxPin = !item.boxPin; saveAll(); renderNoteItems();
+ }},
+ { label: item.folderPin ? (isEn() ? '📌 Unpin from Folder' : '📌 ফোল্ডার থেকে আনপিন') : (isEn() ? '🔝 Pin to Folder Top' : '🔝 ফোল্ডারের ওপরে পিন'), action: () => {
+  item.folderPin = !item.folderPin; saveAll(); renderNoteItems();
+ }},
+ { label: item.marked ? (isEn() ? '↺ Unmark' : '↺ আনমার্ক করুন') : (isEn() ? '✓ Mark Done' : '✓ মার্ক করুন'), action: () => {
+  item.marked = !item.marked; saveAll(); renderNoteItems();
+ }},
+ { label: isEn() ? '🗑️ Delete Line' : '🗑️ লাইনটি ডিলিট করুন', action: () => {
+  undoBackup = JSON.parse(JSON.stringify(note.items));
+  note.items.splice(index, 1);
+  document.getElementById('undoBtn').classList.remove('hidden');
+  saveAll(); renderNoteItems();
+ }}
+ ]);
+ }
+
+ function openInsertBelowModal(index) {
+ openModal(isEn() ? `➕ Insert Below Line ${index + 1}` : `➕ লাইন ${index + 1}-এর নিচে যোগ করুন`, `
+ <textarea id="insertBelowArea" rows="3" placeholder="${isEn() ? 'Type or paste new line...' : 'নতুন লাইন লিখুন বা পেস্ট করুন...'}"></textarea>
+ <button class="btn-green" style="width:100%; margin-top:8px; padding:10px;" onclick="saveInsertBelow(${index})">${isEn() ? '✓ Insert Line' : '✓ মাঝখানে সেভ করুন'}</button>
+ `);
+ }
+
+ function saveInsertBelow(index) {
+ const raw = document.getElementById('insertBelowArea').value.trim();
+ if (!raw) return;
+ const note = notes.find(n => n.id === currentNoteId);
+ const stamp = getNowStamp();
+ const newItems = raw.split('
+
+').map(l => l.trim().replace(/s+/g, ' ')).filter(l => l !== '')
+ .map(line => ({ text: line, marked: false, boxPin: false, folderPin: false, emoji: '', note: '', time: stamp }));
+ note.items.splice(index + 1, 0, ...newItems);
+ saveAll();
+ closeModal();
+ renderNoteItems(index + 1);
+ showToast(`${newItems.length} টি লাইন মাঝখানে যোগ হয়েছে!`);
+ }
+
+ function removeDuplicates() {
+ const note = notes.find(n => n.id === currentNoteId);
+ undoBackup = JSON.parse(JSON.stringify(note.items));
+ const seen = new Set();
+ const before = note.items.length;
+ note.items = note.items.filter(item => {
+ if (seen.has(item.text)) return false;
+ seen.add(item.text);
+ return true;
+ });
+ saveAll(); renderNoteItems();
+ if (before - note.items.length > 0) document.getElementById('undoBtn').classList.remove('hidden');
+ showToast(`${before - note.items.length} টি ডুপ্লিকেট বাদ হয়েছে`);
+ }
+
+ function undoAction() {
+ if (!undoBackup) return;
+ const note = notes.find(n => n.id === currentNoteId);
+ note.items = undoBackup;
+ undoBackup = null;
+ document.getElementById('undoBtn').classList.add('hidden');
+ saveAll(); renderNoteItems();
+ }
+
+ function toggleBulkMode() {
+ bulkMode = !bulkMode;
+ selectedIndices.clear();
+ document.getElementById('bulkCount').innerText = '0';
+ document.getElementById('bulkActionBar').classList.toggle('hidden', !bulkMode);
+ document.getElementById('bottomChatBar').classList.toggle('hidden', bulkMode);
+ renderNoteItems();
+ }
+
+ function toggleSelectLine(idx) {
+ if (selectedIndices.has(idx)) selectedIndices.delete(idx);
+ else selectedIndices.add(idx);
+ document.getElementById('bulkCount').innerText = selectedIndices.size;
+ }
+
+ function bulkCopySelected() {
+ if (selectedIndices.size === 0) return;
+ const note = notes.find(n => n.id === currentNoteId);
+ const texts = Array.from(selectedIndices).sort((a,b)=>a-b).map(i => note.items[i].text).join('
+
+');
+ navigator.clipboard.writeText(texts);
+ showToast(`${selectedIndices.size} টি লাইন কপি হয়েছে!`);
+ }
+
+ function bulkMarkSelected() {
+ if (selectedIndices.size === 0) return;
+ const note = notes.find(n => n.id === currentNoteId);
+ selectedIndices.forEach(i => note.items[i].marked = true);
+ saveAll(); toggleBulkMode();
+ }
+
+ function bulkDeleteSelected() {
+ if (selectedIndices.size === 0) return;
+ const note = notes.find(n => n.id === currentNoteId);
+ undoBackup = JSON.parse(JSON.stringify(note.items));
+ note.items = note.items.filter((_, idx) => !selectedIndices.has(idx));
+ document.getElementById('undoBtn').classList.remove('hidden');
+ saveAll(); toggleBulkMode();
+ }
+
+ // Swipe Gestures on Items
+ (function initSwipeGestures() {
+ let swStartX = 0, swCurrentEl = null;
+ document.addEventListener('touchstart', (e) => {
+ const itemEl = e.target.closest('.item');
+ if (itemEl && e.touches.length) {
+  swStartX = e.touches[0].clientX;
+  swCurrentEl = itemEl;
+ }
+ }, { passive: true });
+
+ document.addEventListener('touchmove', (e) => {
+ if (!swCurrentEl || !e.touches.length) return;
+ const dx = e.touches[0].clientX - swStartX;
+ if (Math.abs(dx) > 15) {
+  swCurrentEl.style.transform = `translateX(${Math.max(-90, Math.min(90, dx))}px)`;
+  swCurrentEl.style.backgroundColor = dx > 40 ? 'rgba(76, 175, 80, 0.35)' : (dx < -40 ? 'rgba(244, 67, 54, 0.35)' : '');
+ }
+ }, { passive: true });
+
+ document.addEventListener('touchend', (e) => {
+ if (!swCurrentEl || !e.changedTouches.length) return;
+ const dx = e.changedTouches[0].clientX - swStartX;
+ const idx = parseInt(swCurrentEl.id.replace('item-row-', ''));
+ swCurrentEl.style.transform = '';
+ swCurrentEl.style.backgroundColor = '';
+ swCurrentEl = null;
+ if (!isNaN(idx)) {
+  if (dx > 75) {
+  copyAndMark(idx);
+  } else if (dx < -85) {
+  const note = notes.find(n => n.id === currentNoteId);
+  if (note) {
+  undoBackup = JSON.parse(JSON.stringify(note.items));
+  note.items.splice(idx, 1);
+  document.getElementById('undoBtn').classList.remove('hidden');
+  saveAll(); renderNoteItems(); showToast('🗑️ সোয়াইপ ডিলিট হয়েছে!');
+  }
+  }
+ }
+ });
+ })();
+
+ // === Context Menu & Modal Helpers ===
+ function showContextMenu(x, y, items) {
+ const menu = document.getElementById('contextMenu');
+ menu.innerHTML = '';
+ items.forEach(it => {
+ const div = document.createElement('div');
+ div.className = 'context-item';
+ div.innerText = it.label;
+ div.onclick = () => { menu.classList.add('hidden'); it.action(); };
+ menu.appendChild(div);
+ });
+ menu.classList.remove('hidden');
+ const maxX = window.innerWidth - 195;
+ const maxY = window.innerHeight - (items.length * 44 + 20);
+ menu.style.left = Math.max(10, Math.min(x - 140, maxX)) + 'px';
+ menu.style.top = Math.max(10, Math.min(y + 10, maxY)) + 'px';
+ }
+ document.addEventListener('click', (e) => {
+ if (!e.target.closest('.context-menu') && !e.target.closest('.btn-icon') && !e.target.closest('.folder-menu-btn')) {
+ document.getElementById('contextMenu').classList.add('hidden');
+ }
+ });
+
+ function openModal(title, bodyHTML) {
+ document.getElementById('modalContainer').innerHTML = `
+ <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+  <div class="modal-card">
+  <div class="modal-header">
+  <h3>${title}</h3>
+  <button class="modal-close" onclick="closeModal()">✕</button>
+  </div>
+  <div>${bodyHTML}</div>
+  </div>
+ </div>`;
+ }
+ function closeModal() { document.getElementById('modalContainer').innerHTML = ''; }
+
+ // === Settings Modal (With Special Code Controls & 5 Fonts) ===
+ function openSettingsModal() {
+ openModal(isEn() ? '⚙️ App Settings' : '⚙️ অ্যাপ সেটিংস', `
+ <div class="setting-row">
+  <span class="setting-label">☁️ ${isEn() ? 'Special Code Vault & Security' : 'স্পেশাল কোড ভল্ট ও সিকিউরিটি'}</span>
+  <div style="font-size:12px; color:var(--green); margin-bottom:8px;">● ${isEn() ? 'Cloud Auto-Backup Active' : 'ক্লাউড অটো-ব্যাকআপ চালু আছে'}</div>
+  <div style="display:flex; gap:6px;">
+  <button class="btn-gray" style="flex:1;" onclick="lockAppNow()">🔒 Lock Now</button>
+  <button class="btn-red" style="flex:1;" onclick="logoutSpecialCode()">🚪 ${isEn() ? 'Logout / Change Code' : 'লগআউট / কোড পরিবর্তন'}</button>
+  </div>
+ </div>
+ <div class="setting-row">
+  <span class="setting-label">🌐 Language / ভাষা</span>
+  <select onchange="changeLanguage(this.value)">
+  <option value="bn" ${appSettings.lang==='bn'?'selected':''}>বাংলা (Bengali)</option>
+  <option value="en" ${appSettings.lang==='en'?'selected':''}>English</option>
+  </select>
+ </div>
+ <div class="setting-row">
+  <span class="setting-label">${isEn() ? '🔤 Text Font Style (5 Styles)' : '🔤 টেক্সট ফন্ট স্টাইল (৫টি স্টাইল)'}</span>
+  <select onchange="changeFontStyle(this.value)">
+  <option value="sans" ${appSettings.fontStyle==='sans'?'selected':''}>1. Clean Bold Sans (স্পষ্ট ও মোটা)</option>
+  <option value="rounded" ${appSettings.fontStyle==='rounded'?'selected':''}>2. Modern Rounded</option>
+  <option value="readable" ${appSettings.fontStyle==='readable'?'selected':''}>3. Wide Readable</option>
+  <option value="serif" ${appSettings.fontStyle==='serif'?'selected':''}>4. Classic Editorial Serif</option>
+  <option value="mono" ${appSettings.fontStyle==='mono'?'selected':''}>5. Monospace Code</option>
+  </select>
+ </div>
+ <div class="setting-row">
+  <span class="setting-label">${isEn() ? '🎨 Theme' : '🎨 থিম পরিবর্তন করুন'}</span>
+  <select onchange="changeTheme(this.value)">
+  <option value="dark" ${appSettings.theme==='dark'?'selected':''}>Dark Theme</option>
+  <option value="light" ${appSettings.theme==='light'?'selected':''}>Light Theme</option>
+  <option value="ocean" ${appSettings.theme==='ocean'?'selected':''}>Ocean Blue Theme</option>
+  </select>
+ </div>
+ <div class="setting-row">
+  <span class="setting-label">${isEn() ? '🖼️ Custom Wallpaper (All Screens)' : '🖼️ কাস্টম ওয়ালপেপার (সব পেজে দেখাবে)'}</span>
+  <input type="file" accept="image/*" onchange="uploadWallpaper(event)" style="font-size:12px; margin-bottom:6px;">
+  ${appSettings.wallpaper ? `<button class="btn-red" style="width:100%;" onclick="removeWallpaper()">${isEn() ? 'Remove Wallpaper' : 'ওয়ালপেপার মুছুন'}</button>` : ''}
+ </div>
+ <div class="setting-row">
+  <span class="setting-label">${isEn() ? '💾 Backup & Restore' : '💾 ব্যাকআপ ও রিস্টোর'}</span>
+  <div style="display:flex; gap:6px;">
+  <button class="btn-primary" style="flex:1;" onclick="shareOrExportBackup()">📤 ${isEn() ? 'Share Backup' : 'ব্যাকআপ শেয়ার'}</button>
+  <button class="btn-blue" style="flex:1;" onclick="document.getElementById('impFile').click()">📥 ${isEn() ? 'Restore' : 'রিস্টোর'}</button>
+  <input type="file" id="impFile" class="hidden" accept=".json" onchange="importBackup(event)">
+  </div>
+ </div>
+ `);
+ }
+
+ function changeLanguage(val) {
+ appSettings.lang = val;
+ saveAll(); applyLanguage();
+ openSettingsModal();
+ if (currentNoteId) renderNoteItems(); else renderHome();
+ showToast(val === 'bn' ? 'ভাষা বাংলা করা হয়েছে' : 'Language changed to English');
+ }
+
+ function changeFontStyle(val) {
+ appSettings.fontStyle = val;
+ saveAll(); applyThemeAndWallpaper();
+ showToast(isEn() ? 'Font style updated!' : 'ফন্ট স্টাইল পরিবর্তিত হয়েছে!');
+ }
+
+ function changeTheme(val) { appSettings.theme = val; saveAll(); applyThemeAndWallpaper(); }
+
+ function uploadWallpaper(event) {
+ const file = event.target.files[0];
+ if (!file) return;
+ const reader = new FileReader();
+ reader.onload = function(e) {
+ appSettings.wallpaper = e.target.result;
+ saveAll(); applyThemeAndWallpaper(); openSettingsModal();
+ showToast('ওয়ালপেপার সেট হয়েছে!');
+ };
+ reader.readAsDataURL(file);
+ }
+
+ function removeWallpaper() { appSettings.wallpaper = ''; saveAll(); applyThemeAndWallpaper(); openSettingsModal(); }
+
+ // === Trash & Mini Calculator ===
+ function openTrashModal() {
+ let html = trashNotes.length === 0
+ ? '<p style="text-align:center; color:var(--muted); font-size:13px;">ট্র্যাশ বিন খালি আছে।</p>'
+ : trashNotes.map((n, i) => `
+  <div style="display:flex; justify-content:space-between; align-items:center; padding:8px; border-bottom:1px solid var(--border);">
+  <span style="font-size:13px;">📁 ${n.title} (${n.items.length})</span>
+  <div style="display:flex; gap:4px;">
+   <button class="btn-green" onclick="restoreTrash(${i})">রিস্টোর</button>
+   <button class="btn-red" onclick="permDeleteTrash(${i})">✕</button>
+  </div>
+  </div>`).join('');
+ openModal('🗑️ ট্র্যাশ বিন', html);
+ }
+
+ function restoreTrash(idx) {
+ notes.unshift(trashNotes[idx]);
+ trashNotes.splice(idx, 1);
+ saveAll(); renderHome(); openTrashModal();
+ showToast('ফোল্ডার রিস্টোর হয়েছে!');
+ }
+
+ function permDeleteTrash(idx) {
+ if (confirm('স্থায়ীভাবে মুছে ফেলবেন?')) { trashNotes.splice(idx, 1); saveAll(); openTrashModal(); }
+ }
+
+ let calcExp = '';
+ function openCalcModal() {
+ calcExp = '';
+ openModal('🧮 মিনি ক্যালকুলেটর', `
+ <input type="text" id="calcDisplay" readonly value="0" style="text-align:right; font-size:20px; font-weight:bold;">
+ <div class="calc-grid">
+  ${['7','8','9','/','4','5','6','*','1','2','3','-','C','0','=','+'].map(b =>
+  `<button class="calc-btn ${['/','*','-','+','='].includes(b)?'op':''}" onclick="pressCalc('${b}')">${b}</button>`
+  ).join('')}
+ </div>
+ `);
+ }
+
+ function pressCalc(btn) {
+ const disp = document.getElementById('calcDisplay');
+ if (btn === 'C') { calcExp = ''; disp.value = '0'; return; }
+ if (btn === '=') {
+ try { calcExp = String(Function('"use strict";return (' + calcExp + ')')()); disp.value = calcExp; }
+ catch { disp.value = 'Error'; calcExp = ''; }
+ return;
+ }
+ calcExp += btn;
+ disp.value = calcExp;
+ }
+
+ // === Online Live Group System (Full Firebase URL) ===
+ function getCleanFbUrl() {
+ return (appSettings.fbUrl || FULL_FB_URL).trim().replace(//+$/, '');
+ }
+
+ function openOnlineGroupModal() {
+ openModal(isEn() ? '🌐 Online Live Groups' : '🌐 অনলাইন লাইভ গ্রুপ', `
+ <div class="setting-row">
+  <span class="setting-label">${isEn() ? '👤 Your Display Name' : '👤 আপনার নাম (কে মার্ক করলো তা দেখাবে)'}</span>
+  <input type="text" id="grpUserName" value="${appSettings.myUserName || ''}" placeholder="${isEn() ? 'e.g. Arif' : 'যেমন: আরিফ'}" onchange="appSettings.myUserName=this.value.trim(); saveAll();">
+ </div>
+
+ <div class="setting-row">
+  <span class="setting-label">${isEn() ? '🔗 Join Existing Group' : '🔗 গ্রুপে জয়েন করুন (Room ID ও পাসকোড)'}</span>
+  <div style="display:flex; gap:6px; margin-bottom:6px;">
+  <input type="text" id="joinRoomId" placeholder="Room ID (e.g. 1020)">
+  <input type="text" id="joinRoomPass" placeholder="Passcode">
+  </div>
+  <button class="btn-green" style="width:100%; padding:9px;" onclick="joinOnlineGroup()">🚀 ${isEn() ? 'Join Live Group' : 'লাইভ গ্রুপে ঢুকুন'}</button>
+ </div>
+
+ <div class="setting-row">
+  <span class="setting-label">${isEn() ? '➕ Create New Live Group' : '➕ নতুন অনলাইন গ্রুপ তৈরি করুন'}</span>
+  <input type="text" id="newGrpName" placeholder="${isEn() ? 'Group Name (e.g. Team Work)' : 'গ্রুপের নাম (যেমন: টিম ওয়ার্ক)'}" style="margin-bottom:6px;">
+  <div style="display:flex; gap:6px; margin-bottom:6px;">
+  <input type="text" id="newGrpId" placeholder="Room ID (e.g. 5566)">
+  <input type="text" id="newGrpPass" placeholder="Set Passcode">
+  </div>
+  <button class="btn-primary" style="width:100%; padding:9px;" onclick="createOnlineGroup()">✨ ${isEn() ? 'Create & Open' : 'তৈরি করে ওপেন করুন'}</button>
+ </div>
+
+ ${appSettings.savedGroups.length > 0 ? `
+  <div class="setting-row">
+  <span class="setting-label">${isEn() ? '📌 Recent Groups' : '📌 আগের জয়েন করা গ্রুপসমূহ'}</span>
+  ${appSettings.savedGroups.map(g => `
+  <div style="display:flex; justify-content:space-between; align-items:center; padding:7px; background:var(--card2); border-radius:7px; margin-bottom:5px;">
+   <span style="font-size:13px; font-weight:bold;">🌐 ${g.name} (ID: ${g.id})</span>
+   <div style="display:flex; gap:5px;">
+   <button class="btn-blue" onclick="quickOpenSavedGroup('${g.id}', '${g.pass}')">Open</button>
+   <button class="btn-red" onclick="removeSavedGroup('${g.id}')">✕</button>
+   </div>
+  </div>
+  `).join('')}
+  </div>
+ ` : ''}
+
+ <details style="font-size:11px; color:var(--muted); margin-top:6px;">
+  <summary style="cursor:pointer;">⚙️ Firebase Database URL (Advanced)</summary>
+  <input type="text" value="${appSettings.fbUrl}" style="margin-top:5px; font-size:11px;" onchange="appSettings.fbUrl=this.value.trim(); saveAll();">
+ </details>
+ `);
+ }
+
+ async function createOnlineGroup() {
+ const uName = (document.getElementById('grpUserName').value || '').trim() || 'Admin';
+ const gName = (document.getElementById('newGrpName').value || '').trim() || 'Live Group';
+ const gId = (document.getElementById('newGrpId').value || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+ const gPass = (document.getElementById('newGrpPass').value || '').trim();
+ if (!gId || !gPass) return alert(isEn() ? 'Enter Room ID and Passcode!' : 'Room ID এবং পাসকোড দিন!');
+
+ appSettings.myUserName = uName;
+ saveAll();
+ const url = `${getCleanFbUrl()}/groups/${gId}.json`;
+ try {
+ const checkRes = await fetch(url);
+ const existing = await checkRes.json();
+ if (existing && existing.pass !== gPass) {
+  return alert(isEn() ? 'This Room ID already exists with a different passcode!' : 'এই Room ID-তে আগেই অন্য পাসকোডে গ্রুপ তৈরি আছে!');
+ }
+ if (!existing) {
+  await fetch(url, {
+  method: 'PUT',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ name: gName, pass: gPass, items: [] })
+  });
+ }
+ saveRecentGroup(gId, existing ? existing.name : gName, gPass);
+ closeModal();
+ enterOnlineGroup(gId, existing ? existing.name : gName, gPass);
+ } catch (e) {
+ alert('Network / Firebase Error! Check internet or Firebase Rules.');
+ }
+ }
+
+ async function joinOnlineGroup() {
+ const uName = (document.getElementById('grpUserName').value || '').trim() || 'Member';
+ const gId = (document.getElementById('joinRoomId').value || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+ const gPass = (document.getElementById('joinRoomPass').value || '').trim();
+ if (!gId || !gPass) return alert(isEn() ? 'Enter Room ID and Passcode!' : 'Room ID এবং পাসকোড দিন!');
+
+ appSettings.myUserName = uName;
+ saveAll();
+ quickOpenSavedGroup(gId, gPass);
+ }
+
+ async function quickOpenSavedGroup(gId, gPass) {
+ const url = `${getCleanFbUrl()}/groups/${gId}.json`;
+ try {
+ const res = await fetch(url);
+ const data = await res.json();
+ if (!data) return alert(isEn() ? 'Group not found!' : 'এই Room ID-তে কোনো গ্রুপ পাওয়া যায়নি!');
+ if (data.pass !== gPass) return alert(isEn() ? 'Wrong Group Passcode!' : 'গ্রুপের পাসকোড ভুল হয়েছে!');
+
+ saveRecentGroup(gId, data.name || gId, gPass);
+ closeModal();
+ enterOnlineGroup(gId, data.name || gId, gPass);
+ } catch (e) {
+ alert('Connection Error! Check Internet.');
+ }
+ }
+
+ function saveRecentGroup(id, name, pass) {
+ appSettings.savedGroups = [{ id, name, pass }, ...appSettings.savedGroups.filter(g => g.id !== id)].slice(0, 6);
+ saveAll();
+ }
+
+ function removeSavedGroup(gId) {
+ if (!confirm(isEn() ? 'Remove this group from list?' : 'লিস্ট থেকে এই গ্রুপটি মুছবেন?')) return;
+ appSettings.savedGroups = (appSettings.savedGroups || []).filter(g => g.id !== gId);
+ saveAll();
+ openOnlineGroupModal();
+ showToast(isEn() ? 'Group removed!' : 'গ্রুপ মুছে ফেলা হয়েছে!');
+ }
+
+ function enterOnlineGroup(gId, gName, gPass) {
+ activeGroupId = gId;
+ activeGroupPass = gPass;
+ lastGroupHash = '';
+ const tempId = 'online_' + gId;
+ let gNote = notes.find(n => n.id === tempId);
+ if (!gNote) {
+ gNote = { id: tempId, title: `🌐 ${gName} (${gId})`, pinned: false, hidden: true, items: [], isOnline: true };
+ notes.push(gNote);
+ } else {
+ gNote.title = `🌐 ${gName} (${gId})`;
+ }
+ openNote(tempId);
+
+ const toolbar = document.querySelector('#noteView .toolbar');
+ if (toolbar && !document.getElementById('leaveGrpBtn')) {
+ const btn = document.createElement('button');
+ btn.id = 'leaveGrpBtn';
+ btn.className = 'btn-red';
+ btn.innerHTML = isEn() ? '🚪 Leave' : '🚪 লিভ';
+ btn.onclick = leaveCurrentOnlineGroup;
+ toolbar.appendChild(btn);
+ }
+
+ showToast(isEn() ? `Connected to Live Group: ${gName}` : `লাইভ গ্রুপে যুক্ত হয়েছেন: ${gName}`);
+
+ syncGroupFromCloud();
+ clearInterval(groupSyncTimer);
+ groupSyncTimer = setInterval(syncGroupFromCloud, 2500);
+ }
+
+ function leaveCurrentOnlineGroup() {
+ if (!activeGroupId) return;
+ if (!confirm(isEn() ? 'Leave this live group?' : 'আপনি কি এই লাইভ গ্রুপ থেকে বের হতে চান?')) return;
+ appSettings.savedGroups = (appSettings.savedGroups || []).filter(g => g.id !== activeGroupId);
+ saveAll();
+ showToast(isEn() ? 'Left the group!' : 'গ্রুপ থেকে বের হয়েছেন!');
+ goHome();
+ }
+
+ async function syncGroupFromCloud() {
+ if (!activeGroupId || currentNoteId !== 'online_' + activeGroupId) {
+ clearInterval(groupSyncTimer);
+ return;
+ }
+ try {
+ const res = await fetch(`${getCleanFbUrl()}/groups/${activeGroupId}/items.json`);
+ const cloudItems = await res.json();
+ const safeItems = Array.isArray(cloudItems) ? cloudItems : [];
+ const newHash = JSON.stringify(safeItems);
+ if (newHash !== lastGroupHash) {
+  lastGroupHash = newHash;
+  const gNote = notes.find(n => n.id === 'online_' + activeGroupId);
+  if (gNote) {
+  gNote.items = safeItems;
+  renderNoteItems();
+  }
+ }
+ } catch (e) {}
+ }
+
+ async function pushGroupToCloud() {
+ if (!activeGroupId) return;
+ const gNote = notes.find(n => n.id === 'online_' + activeGroupId);
+ if (!gNote) return;
+ lastGroupHash = JSON.stringify(gNote.items);
+ try {
+ await fetch(`${getCleanFbUrl()}/groups/${activeGroupId}/items.json`, {
+  method: 'PUT',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(gNote.items)
+ });
+ } catch (e) {
+ showToast('Sync failed! Check internet.');
+ }
+ }
+
+ // === Auto-Hide Header/Bars on Scroll & Anti-Refresh Protection ===
+ (function initScrollAndAntiRefresh() {
+ let lastScrollY = document.body.scrollTop || 0, ticking = false;
+ document.body.addEventListener('scroll', () => {
+ if (!ticking) {
+  window.requestAnimationFrame(() => {
+  const cur = document.body.scrollTop || 0, diff = cur - lastScrollY;
+  if (cur <= 55) document.body.classList.remove('bars-hidden');
+  else if (diff > 10) document.body.classList.add('bars-hidden');
+  else if (diff < -8) document.body.classList.remove('bars-hidden');
+  lastScrollY = cur; ticking = false;
+  });
+  ticking = true;
+ }
+ saveAppState();
+ }, { passive: true });
+
+ let touchStartY = 0;
+ document.addEventListener('touchstart', (e) => {
+ if (e.touches.length) touchStartY = e.touches[0].clientY;
+ }, { passive: true });
+ document.addEventListener('touchmove', (e) => {
+ if (!e.touches.length) return;
+ const dy = e.touches[0].clientY - touchStartY;
+ if ((document.body.scrollTop || 0) <= 0 && dy > 10 && !e.target.closest('.global-results, .modal-card')) {
+  if (e.cancelable) e.preventDefault();
+ }
+ }, { passive: false });
+ })();
+
+ // === Phone Back Button Double-Press Exit & Auto-Resume ===
+ function saveAppState() {
+ localStorage.setItem('smartNoteResumeState', JSON.stringify({
+ noteId: currentNoteId,
+ slide: activeSlideIndex,
+ scrollY: document.body.scrollTop || 0,
+ draft: document.getElementById('quickLineInput') ? document.getElementById('quickLineInput').value : ''
+ }));
+ }
+ document.getElementById('quickLineInput').addEventListener('input', saveAppState);
+
+ (function initBackButtonHandler() {
+ let lastBackPress = 0;
+ history.replaceState({ root: true }, '', '#home');
+ history.pushState({ app: true }, '', '#app');
+ window.addEventListener('popstate', () => {
+ if (document.getElementById('modalContainer').innerHTML !== '') {
+  closeModal();
+  history.pushState({ app: true }, '', '#app');
+  return;
+ }
+ if (currentNoteId !== null) {
+  goHome();
+  history.pushState({ app: true }, '', '#app');
+  return;
+ }
+ const now = Date.now();
+ if (now - lastBackPress < 2200) {
+  history.back();
+ } else {
+  lastBackPress = now;
+  showToast('আবার ব্যাক বাটন চাপলে অ্যাপ বন্ধ হবে');
+  history.pushState({ app: true }, '', '#app');
+ }
+ });
+ })();
+
+ // === Initialize App ===
+ applyThemeAndWallpaper();
+ applyLanguage();
+ renderHome();
+ initLockScreen();
+
+ setTimeout(() => {
+ try {
+ const saved = JSON.parse(localStorage.getItem('smartNoteResumeState'));
+ if (saved && saved.noteId && notes.some(n => n.id === saved.noteId)) {
+  openNote(saved.noteId);
+  activeSlideIndex = saved.slide || 0;
+  renderNoteItems();
+  if (saved.draft) document.getElementById('quickLineInput').value = saved.draft;
+  setTimeout(() => { document.body.scrollTop = saved.scrollY || 0; }, 120);
+ }
+ } catch (e) {}
+ }, 1800);
+</script>
+</body>
+</html>

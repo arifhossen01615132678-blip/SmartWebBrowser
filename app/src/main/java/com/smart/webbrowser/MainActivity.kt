@@ -190,11 +190,11 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
-        homeHost = FrameLayout(this).apply { layoutParams = matchLayout() }
-        webAppHost = FrameLayout(this).apply { layoutParams = matchLayout(); visibility = View.GONE }
-        browserHost = FrameLayout(this).apply { layoutParams = matchLayout(); visibility = View.GONE }
-        noteHost = FrameLayout(this).apply { layoutParams = matchLayout(); visibility = View.GONE }
-        recentsHost = FrameLayout(this).apply { layoutParams = matchLayout(); visibility = View.GONE }
+        homeHost = FrameLayout(this).apply { layoutParams = matchLayout(); isClickable = false; isFocusable = false }
+        webAppHost = FrameLayout(this).apply { layoutParams = matchLayout(); visibility = View.GONE; isClickable = false; isFocusable = false }
+        browserHost = FrameLayout(this).apply { layoutParams = matchLayout(); visibility = View.GONE; isClickable = false; isFocusable = false }
+        noteHost = FrameLayout(this).apply { layoutParams = matchLayout(); visibility = View.GONE; isClickable = false; isFocusable = false }
+        recentsHost = FrameLayout(this).apply { layoutParams = matchLayout(); visibility = View.GONE; isClickable = false; isFocusable = false }
 
         stage.addView(homeHost)
         stage.addView(webAppHost)
@@ -542,11 +542,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showOnlyHost(target: FrameLayout) {
-        homeHost.visibility = if (target == homeHost) View.VISIBLE else View.GONE
-        webAppHost.visibility = if (target == webAppHost) View.VISIBLE else View.GONE
-        browserHost.visibility = if (target == browserHost) View.VISIBLE else View.GONE
-        noteHost.visibility = if (target == noteHost) View.VISIBLE else View.GONE
-        recentsHost.visibility = if (target == recentsHost) View.VISIBLE else View.GONE
+        val hosts = listOf(homeHost, webAppHost, browserHost, noteHost, recentsHost)
+        hosts.forEach { host ->
+            host.animate().cancel()
+            if (host == target) {
+                host.alpha = 1f
+                host.visibility = View.VISIBLE
+                host.bringToFront()
+            } else {
+                host.visibility = View.GONE
+            }
+        }
         if (::webAppAutoSave.isInitialized) {
             webAppAutoSave.onScreenChanged(currentScreen)
         }
@@ -1155,6 +1161,10 @@ class MainActivity : AppCompatActivity() {
             enableWebAppAutoSave = false,
             getTab = { ref }
         ).apply {
+            isClickable = true
+            isFocusable = true
+            isFocusableInTouchMode = true
+            settings.domStorageEnabled = true
             addJavascriptInterface(object {
                 @JavascriptInterface
                 fun onTextCopied(txt: String) {
@@ -1167,7 +1177,7 @@ class MainActivity : AppCompatActivity() {
                 @JavascriptInterface
                 fun getClipboardText(): String {
                     val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    return cm.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+                    return cm.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString() ?: ""
                 }
 
                 @JavascriptInterface
@@ -1305,9 +1315,26 @@ class MainActivity : AppCompatActivity() {
         snapshotActiveTab()
         currentScreen = "note"
         activeTabId = null
+        trackpadBox.animate().cancel()
+        trackpadBox.alpha = 1f
+        trackpadBox.scaleX = 1f
+        trackpadBox.scaleY = 1f
         SmartTrackpadOverlay.hideAll(trackpadBox, pointerView)
+        if (customVideoView == null) {
+            fullscreenBox.visibility = View.GONE
+        }
         ensureSmartNoteTabCreated()
+        noteHost.isClickable = false
+        noteHost.isFocusable = false
         showOnlyHost(noteHost)
+        noteTab?.webView?.let { wv ->
+            wv.visibility = View.VISIBLE
+            wv.alpha = 1f
+            wv.isClickable = true
+            wv.isFocusable = true
+            wv.isFocusableInTouchMode = true
+            wv.requestFocus()
+        }
         SmartDockAndRecents.syncDockVisibility(this, true)
         updateStageInsets()
     }
@@ -1352,13 +1379,18 @@ class MainActivity : AppCompatActivity() {
             val payload = dataUrl.substring(commaIdx + 1)
             val isBase64 = header.split(";").any { it.equals("base64", ignoreCase = true) }
             val headerMime = header.substringBefore(";").trim().ifBlank { null }
-            val mimeType = headerMime ?: mimeHint?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
+            val rawMime = headerMime ?: mimeHint?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
+            val mimeType = if (rawMime.equals("text/json", true)) "application/json" else rawMime
             val bytes = if (isBase64) {
                 Base64.decode(payload, Base64.DEFAULT)
             } else {
                 Uri.decode(payload).toByteArray(Charsets.UTF_8)
             }
-            var guessed = URLUtil.guessFileName(dataUrl, contentDisp, mimeType)
+            val dispName = contentDisp?.let { cd ->
+                Regex("""filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?""", RegexOption.IGNORE_CASE)
+                    .find(cd)?.groupValues?.getOrNull(1)?.trim()?.let { Uri.decode(it) }
+            }?.takeIf { it.isNotBlank() }
+            var guessed = dispName ?: URLUtil.guessFileName(dataUrl, contentDisp, mimeType)
             if (guessed.isBlank() || guessed.startsWith("download", true)) {
                 val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
                     ?: when {
@@ -1728,9 +1760,10 @@ class MainActivity : AppCompatActivity() {
                 } else if (tab.id == "smart_note_tab") {
                     val noteBridgePoly = "(function(){" +
                         "if(!window.AndroidNoteBridge)return;" +
-                        "if(!navigator.clipboard){navigator.clipboard={};}" +
-                        "navigator.clipboard.writeText=function(t){try{window.AndroidNoteBridge.onTextCopied(String(t||''));}catch(e){}return Promise.resolve();};" +
-                        "navigator.clipboard.readText=function(){try{return Promise.resolve(String(window.AndroidNoteBridge.getClipboardText()||''));}catch(e){return Promise.resolve('');}};" +
+                        "var swClip={writeText:function(t){try{window.AndroidNoteBridge.onTextCopied(String(t||''));}catch(e){}return Promise.resolve();}," +
+                        "readText:function(){try{return Promise.resolve(String(window.AndroidNoteBridge.getClipboardText()||''));}catch(e){return Promise.resolve('');}}};" +
+                        "try{Object.defineProperty(navigator,'clipboard',{value:swClip,configurable:true});}" +
+                        "catch(_c){try{if(!navigator.clipboard){navigator.clipboard=swClip;}else{navigator.clipboard.writeText=swClip.writeText;navigator.clipboard.readText=swClip.readText;}}catch(_c2){}}" +
                         "navigator.canShare=function(){return true;};" +
                         "navigator.share=function(d){return new Promise(function(res){" +
                         "try{if(d&&d.files&&d.files.length){var f=d.files[0];" +

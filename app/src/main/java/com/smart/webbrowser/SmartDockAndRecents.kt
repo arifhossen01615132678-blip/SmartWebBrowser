@@ -149,6 +149,8 @@ object SmartDockAndRecents {
         val actions = listOf("menu", "home", "recents", "note", "hide")
 
         val dockWrap = FrameLayout(activity).apply {
+            isClickable = false
+            isFocusable = false
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -158,6 +160,8 @@ object SmartDockAndRecents {
         val dockRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            isClickable = false
+            isFocusable = false
         }
         val btnViews = mutableListOf<ImageView>()
 
@@ -350,6 +354,8 @@ object SmartDockAndRecents {
             dockRow.addView(btn)
             if (idx < actions.lastIndex) {
                 dockRow.addView(View(activity).apply {
+                    isClickable = false
+                    isFocusable = false
                     layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
                 })
             }

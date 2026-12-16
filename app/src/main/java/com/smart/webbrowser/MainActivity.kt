@@ -80,6 +80,9 @@ class MainActivity : AppCompatActivity() {
     private var browserUpdateHeader: ((String, String, Boolean, Boolean, Boolean, Int) -> Unit)? = null
     private var browserShowVideo: ((DetectedVideo) -> Unit)? = null
     private var browserOpenMenu: (() -> Unit)? = null
+    private var browserSetBarVisible: ((Boolean) -> Unit)? = null
+    private var isBrowserBarVisible = true
+    private var lastBrowserBarHeightPx = 0
 
     private var topInsetPx = 0
     private var navBottomPx = 0
@@ -261,20 +264,90 @@ class MainActivity : AppCompatActivity() {
     private fun matchLayout(): FrameLayout.LayoutParams =
         FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
 
+    private fun currentDockClearPx(): Int {
+        val showDock = currentScreen != "recents" && isDockCurrentlyVisible
+        return if (showDock && imeBottomPx == 0) SmartDockAndRecents.estimatedDockClearancePx(this) else 0
+    }
+
+    private fun updateDockPositionForBrowser(animate: Boolean = true) {
+        val d = resources.displayMetrics.density
+        val shouldLift = currentScreen == "browser" &&
+            SmartProFeatures.browserBarBottom &&
+            isBrowserBarVisible &&
+            imeBottomPx == 0
+        val barH = if (lastBrowserBarHeightPx > 0) lastBrowserBarHeightPx else (54 * d).toInt()
+        val targetY = if (shouldLift) -(barH + 2f * d) else 0f
+        SmartDockAndRecents.setDockOffsetY(targetY, animate)
+    }
+
+    private fun applyNoteDockClearance(clearPx: Int) {
+        val wv = noteTab?.webView ?: return
+        val clearDp = (clearPx / resources.displayMetrics.density).toInt()
+        val js = "(function(){var c=$clearDp;" +
+            "var s=document.getElementById('sw_note_dock_css');" +
+            "if(!s){s=document.createElement('style');s.id='sw_note_dock_css';(document.head||document.documentElement).appendChild(s);}" +
+            "s.textContent=c>0?" +
+            "('body{padding-bottom:'+(85+c)+'px !important;}.bottom-composer{bottom:'+(8+c)+'px !important;transition:bottom 0.18s ease;}.fab-copy-next{bottom:'+(68+c)+'px !important;transition:bottom 0.18s ease;}'):" +
+            "('body{padding-bottom:85px !important;}.bottom-composer{bottom:8px !important;transition:bottom 0.18s ease;}.fab-copy-next{bottom:68px !important;transition:bottom 0.18s ease;}');" +
+            "})();"
+        wv.evaluateJavascript(js, null)
+    }
+
+    private fun applyWebAppDockClearance(wv: WebView?, clearPx: Int) {
+        if (wv == null) return
+        val clearDp = (clearPx / resources.displayMetrics.density).toInt()
+        val js = "(function(){try{" +
+            "var c=$clearDp,b=document.body;if(!b)return;" +
+            "if(b.dataset.swOrigPb===undefined){b.dataset.swOrigPb=String(parseFloat(getComputedStyle(b).paddingBottom)||0);}" +
+            "var op=parseFloat(b.dataset.swOrigPb)||0;" +
+            "if(c>0){b.style.setProperty('padding-bottom',(op+c)+'px','important');}" +
+            "else{b.style.removeProperty('padding-bottom');if(op>0)b.style.paddingBottom=op+'px';delete b.dataset.swOrigPb;}" +
+            "var s=document.getElementById('sw_webapp_dock_css');" +
+            "if(!s){s=document.createElement('style');s.id='sw_webapp_dock_css';(document.head||document.documentElement).appendChild(s);}" +
+            "s.textContent=c>0?('html{scroll-padding-bottom:'+c+'px !important;}'):'';" +
+            "function shift(cur){" +
+            "var vh=window.innerHeight||document.documentElement.clientHeight||0;if(!vh)return;" +
+            "var els=document.querySelectorAll('*');" +
+            "for(var i=0;i<els.length;i++){var el=els[i];if(el===b||el===document.documentElement)continue;" +
+            "if(cur===0){if(el.dataset.swOrigBottom!==undefined){el.style.removeProperty('bottom');delete el.dataset.swOrigBottom;}continue;}" +
+            "var st=getComputedStyle(el);if(st.position==='fixed'&&st.display!=='none'&&st.visibility!=='hidden'){" +
+            "if(el.dataset.swOrigBottom!==undefined){if(el.dataset.swOrigBottom!=='auto'){var ob=parseFloat(el.dataset.swOrigBottom)||0;el.style.setProperty('bottom',(ob+cur)+'px','important');}continue;}" +
+            "var r=el.getBoundingClientRect();" +
+            "if(r.height>0&&r.height<vh*0.45&&r.top>vh*0.35&&r.bottom>=vh-24){" +
+            "el.dataset.swOrigBottom=(st.bottom!=='auto')?String(parseFloat(st.bottom)||0):'auto';" +
+            "if(el.dataset.swOrigBottom!=='auto'){var ob2=parseFloat(el.dataset.swOrigBottom)||0;el.style.setProperty('bottom',(ob2+cur)+'px','important');}" +
+            "}}}}" +
+            "shift(c);window.__swDockClearDp=c;window.__swShiftDockFixed=shift;" +
+            "if(!window.__swDockObs){window.__swDockObs=true;var tm=null;" +
+            "var obs=new MutationObserver(function(){if(tm)clearTimeout(tm);tm=setTimeout(function(){if(window.__swShiftDockFixed)window.__swShiftDockFixed(window.__swDockClearDp||0);},300);});" +
+            "obs.observe(document.documentElement,{childList:true,subtree:true});}" +
+            "}catch(e){}})();"
+        wv.evaluateJavascript(js, null)
+    }
+
     private fun updateStageInsets() {
         val d = resources.displayMetrics.density
-        val showDock = currentScreen != "recents" && isDockCurrentlyVisible
-        val dockClear = if (showDock) SmartDockAndRecents.estimatedDockClearancePx(this) else 0
+        val dockClear = currentDockClearPx()
         val dockLP = dockView.layoutParams as? FrameLayout.LayoutParams
         if (dockLP != null && dockLP.bottomMargin != (4 * d).toInt() + navBottomPx) {
             dockLP.bottomMargin = (4 * d).toInt() + navBottomPx
             dockView.layoutParams = dockLP
         }
-                val activeBottom = if (imeBottomPx > 0) imeBottomPx else navBottomPx
-        stage.setPadding(0, topInsetPx, 0, activeBottom)
-        root.setBackgroundColor(Color.TRANSPARENT)
-
-
+        val activeBottom = if (imeBottomPx > 0) imeBottomPx else navBottomPx
+        if (currentScreen == "home") {
+            stage.setPadding(0, 0, 0, 0)
+            SmartHomeScreen.applyHomeInsets(topInsetPx, activeBottom + dockClear)
+        } else {
+            stage.setPadding(0, topInsetPx, 0, activeBottom)
+        }
+        updateDockPositionForBrowser(animate = true)
+        if (currentScreen == "note") {
+            applyNoteDockClearance(dockClear)
+        } else if (currentScreen == "webapp") {
+            tabs.firstOrNull { it.id == activeTabId && it.isWebApp }?.webView?.let {
+                applyWebAppDockClearance(it, dockClear)
+            }
+        }
     }
 
     private fun attachTrackpad() {
@@ -546,13 +619,19 @@ class MainActivity : AppCompatActivity() {
             },
             getTabCount = {
                 tabs.count { !it.isWebApp }.coerceAtLeast(1)
+            },
+            onChromeBarVisibilityChanged = { visible, barH ->
+                isBrowserBarVisible = visible
+                if (barH > 0) lastBrowserBarHeightPx = barH
+                updateDockPositionForBrowser(animate = true)
             }
         )
-        browserChromeView = SmartBuiltInBrowser.buildBrowserContainer(this, callbacks) { wHost, updHdr, showVid, openMenu ->
+        browserChromeView = SmartBuiltInBrowser.buildBrowserContainer(this, callbacks) { wHost, updHdr, showVid, openMenu, setBarVis ->
             browserWebHost = wHost
             browserUpdateHeader = updHdr
             browserShowVideo = showVid
             browserOpenMenu = openMenu
+            browserSetBarVisible = setBarVis
         }
         browserHost.removeAllViews()
         browserHost.addView(browserChromeView)
@@ -568,6 +647,9 @@ class MainActivity : AppCompatActivity() {
         currentBrowserTabs.forEach { wv -> (wv.parent as? ViewGroup)?.removeView(wv) }
         browserChromeView = null
         browserWebHost = null
+        browserSetBarVisible = null
+        isBrowserBarVisible = true
+        lastBrowserBarHeightPx = 0
         ensureBuiltInBrowserChrome()
         currentBrowserTabs.forEach { wv -> browserWebHost?.addView(wv) }
         val active = tabs.firstOrNull { it.id == activeTabId && !it.isWebApp }
@@ -575,6 +657,7 @@ class MainActivity : AppCompatActivity() {
             currentBrowserTabs.forEach { it.visibility = if (it == active.webView) View.VISIBLE else View.GONE }
             syncBrowserHeader(active, 100)
         }
+        updateDockPositionForBrowser(animate = true)
         persistTabsState()
     }
 
@@ -716,6 +799,8 @@ class MainActivity : AppCompatActivity() {
         } else {
             ensureBuiltInBrowserChrome()
             currentScreen = "browser"
+            isBrowserBarVisible = true
+            browserSetBarVisible?.invoke(true)
             val wh = browserWebHost
             if (wh != null) {
                 for (i in 0 until wh.childCount) {
@@ -727,13 +812,31 @@ class MainActivity : AppCompatActivity() {
             syncBrowserHeader(tab, 100)
         }
         if (tab.webView.url.isNullOrEmpty()) tab.webView.loadUrl(tab.url)
+        updateDockPositionForBrowser(animate = false)
         SmartDockAndRecents.syncDockVisibility(this, true)
         updateStageInsets()
     }
     private var prevScreenBeforeRecents = "home"
     private var prevTabIdBeforeRecents: String? = null
 
-        private fun showRecents(onlyBrowserTabs: Boolean = false) {
+    private fun returnFromRecents() {
+        when (prevScreenBeforeRecents) {
+            "note" -> openSmartNote()
+            "browser", "webapp" -> {
+                val prevTab = prevTabIdBeforeRecents?.let { pid -> tabs.firstOrNull { it.id == pid } }
+                if (prevTab != null) {
+                    showTab(prevTab)
+                } else if (prevScreenBeforeRecents == "browser") {
+                    tabs.lastOrNull { !it.isWebApp }?.let { showTab(it) } ?: showHome()
+                } else {
+                    showHome()
+                }
+            }
+            else -> showHome()
+        }
+    }
+
+    private fun showRecents(onlyBrowserTabs: Boolean = false) {
         if (currentScreen != "recents") {
             prevScreenBeforeRecents = currentScreen
             prevTabIdBeforeRecents = activeTabId
@@ -771,12 +874,9 @@ class MainActivity : AppCompatActivity() {
                 tabs.removeAll { !it.locked && (!onlyBrowserTabs || !it.isWebApp) }
                 persistTabsState(); if (tabs.isEmpty()) showHome() else showRecents(onlyBrowserTabs)
             },
-            onDismissEmpty = {
-                val prevTab = prevTabIdBeforeRecents?.let { pid -> tabs.firstOrNull { it.id == pid } }
-                if (prevScreenBeforeRecents != "home" && prevTab != null) showTab(prevTab) else showHome()
-            }
+            onDismissEmpty = { returnFromRecents() }
         ))
-           showOnlyHost(recentsHost)
+        showOnlyHost(recentsHost)
         SmartDockAndRecents.syncDockVisibility(this, false)
         updateStageInsets()
     }
@@ -999,12 +1099,15 @@ class MainActivity : AppCompatActivity() {
             }
         }
         applyWebViewMode(this, desktop, isWebApp, zoomEnabled)
-                if (!isWebApp) {
+        if (!isWebApp) {
             setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+                if (currentScreen != "browser") return@setOnScrollChangeListener
                 val dy = scrollY - oldScrollY
-                val bar = (browserHost.getChildAt(0) as? ViewGroup)?.getChildAt(if (SmartProFeatures.browserBarBottom) 1 else 0)
-                if (dy > 14) bar?.animate()?.translationY(if (SmartProFeatures.browserBarBottom) bar.height.toFloat() + 20f else -bar.height.toFloat() - 20f)?.alpha(0f)?.setDuration(180L)?.start()
-                else if (dy < -14 || scrollY <= 10) bar?.animate()?.translationY(0f)?.alpha(1f)?.setDuration(180L)?.start()
+                if (dy > 14) {
+                    browserSetBarVisible?.invoke(false)
+                } else if (dy < -14 || scrollY <= 10) {
+                    browserSetBarVisible?.invoke(true)
+                }
             }
         }
 
@@ -1175,6 +1278,11 @@ class MainActivity : AppCompatActivity() {
                     if (!tab.isWebApp && !tab.isIncognito && !url.isNullOrBlank()) {
                         SmartProFeatures.addHistory(this@MainActivity, tab.name, url, false)
                     }
+                    if (tab.isWebApp && currentScreen == "webapp" && activeTabId == tab.id) {
+                        applyWebAppDockClearance(view, currentDockClearPx())
+                    }
+                } else if (tab.id == "smart_note_tab" && currentScreen == "note") {
+                    applyNoteDockClearance(currentDockClearPx())
                 }
                 if (!tab.isWebApp && activeTabId == tab.id) syncBrowserHeader(tab, 100)
             }
@@ -1265,6 +1373,10 @@ class MainActivity : AppCompatActivity() {
                     customVideoCb?.onCustomViewHidden()
                     customVideoView = null
                     customVideoCb = null
+                    return
+                }
+                if (currentScreen == "recents") {
+                    returnFromRecents()
                     return
                 }
                 if (currentScreen == "note" && noteTab != null) {

@@ -33,6 +33,8 @@ object SmartDockAndRecents {
     private const val PREF = "smartweb_pro_prefs"
     private var dockStyleRef: (() -> Unit)? = null
     private var dockVisRef: ((Boolean) -> Unit)? = null
+    private var dockOffsetRef: ((Float, Boolean) -> Unit)? = null
+    private var dockBaseTranslationY = 0f
 
     data class RecentEntry(
         val id: String,
@@ -127,6 +129,11 @@ object SmartDockAndRecents {
         val d = context.resources.displayMetrics.density
         val bh = context.getSharedPreferences(PREF, Context.MODE_PRIVATE).getInt("dock_bh_int", 6).coerceIn(2, 22)
         return ((48 + bh * 2 + 6) * d).toInt()
+    }
+
+    fun setDockOffsetY(offsetY: Float, animate: Boolean = true) {
+        dockBaseTranslationY = offsetY
+        dockOffsetRef?.invoke(offsetY, animate)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -237,13 +244,25 @@ object SmartDockAndRecents {
         }
 
         dockStyleRef = { applyDockStyle() }
-                        dockVisRef = { visible ->
+        dockOffsetRef = { offsetY, animate ->
+            dockBaseTranslationY = offsetY
+            if (dockWrap.visibility == View.VISIBLE && !isDockHidden(activity)) {
+                dockWrap.animate().cancel()
+                if (animate) {
+                    dockWrap.animate().translationY(offsetY).alpha(1f).setDuration(180L).start()
+                } else {
+                    dockWrap.translationY = offsetY
+                }
+            }
+        }
+        dockVisRef = { visible ->
             prefs.edit().putBoolean("dock_hidden", !visible).commit()
+            dockWrap.animate().cancel()
             if (visible) {
                 edgeHandle.visibility = View.GONE
                 dockWrap.visibility = View.VISIBLE
                 dockWrap.bringToFront()
-                dockWrap.animate().translationY(0f).alpha(1f).setDuration(240L).start()
+                dockWrap.animate().translationY(dockBaseTranslationY).alpha(1f).setDuration(240L).start()
             } else {
                 val slideDist = (dockWrap.height.takeIf { it > 0 } ?: (84 * d).toInt()).toFloat() + 36f * d
                 dockWrap.animate().translationY(slideDist).alpha(0f).setDuration(220L).withEndAction {
@@ -701,10 +720,50 @@ object SmartDockAndRecents {
                 col.addView(box)
                 row.addView(col)
             }
-            wrap.addView(HorizontalScrollView(activity).apply {
+            val hsv = HorizontalScrollView(activity).apply {
                 isHorizontalScrollBarEnabled = false
+                isFillViewport = true
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                row.layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
                 addView(row)
-            })
+            }
+            var sawDown = false
+            var tapDownX = 0f
+            var tapDownY = 0f
+            var tapMoved = false
+            val touchSlop = android.view.ViewConfiguration.get(activity).scaledTouchSlop
+            hsv.setOnTouchListener { _, ev ->
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        sawDown = true
+                        tapDownX = ev.rawX
+                        tapDownY = ev.rawY
+                        tapMoved = false
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (!sawDown || Math.abs(ev.rawX - tapDownX) > touchSlop || Math.abs(ev.rawY - tapDownY) > touchSlop) {
+                            tapMoved = true
+                        }
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        if (sawDown && !tapMoved) {
+                            onDismissEmpty()
+                        }
+                        sawDown = false
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        sawDown = false
+                    }
+                }
+                false
+            }
+            wrap.addView(hsv)
         }
 
         wrap.addView(TextView(activity).apply {

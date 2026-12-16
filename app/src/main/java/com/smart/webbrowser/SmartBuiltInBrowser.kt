@@ -56,7 +56,8 @@ object SmartBuiltInBrowser {
         val onShareUrl: (String) -> Unit,
         val getCurrentTabInfo: () -> Triple<String, String, Boolean>, // url, title, isIncognito
         val getCurrentWebView: () -> WebView?,
-        val getTabCount: () -> Int
+        val getTabCount: () -> Int,
+        val onChromeBarVisibilityChanged: (Boolean, Int) -> Unit = { _, _ -> }
     )
 
     fun buildBrowserContainer(
@@ -66,15 +67,15 @@ object SmartBuiltInBrowser {
             webHost: FrameLayout,
             updateHeader: (url: String, title: String, isIncognito: Boolean, canBack: Boolean, canFwd: Boolean, progress: Int) -> Unit,
             showDetectedVideo: (DetectedVideo) -> Unit,
-            openMenu: () -> Unit
+            openMenu: () -> Unit,
+            setBarVisible: (Boolean) -> Unit
         ) -> Unit
     ): View {
         val d = activity.resources.displayMetrics.density
         val isBn = SmartProFeatures.isBn(activity)
         val pal = SmartProFeatures.palette(activity)
 
-        val root = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
+        val root = FrameLayout(activity).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -82,7 +83,10 @@ object SmartBuiltInBrowser {
         }
 
         val webStack = FrameLayout(activity).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
         }
         val webHost = FrameLayout(activity).apply {
             layoutParams = FrameLayout.LayoutParams(
@@ -102,7 +106,14 @@ object SmartBuiltInBrowser {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 (48 * d).toInt(),
                 Gravity.TOP
-            ).apply { setMargins((10 * d).toInt(), (8 * d).toInt(), (10 * d).toInt(), 0) }
+            ).apply {
+                setMargins(
+                    (10 * d).toInt(),
+                    if (SmartProFeatures.browserBarBottom) (8 * d).toInt() else (62 * d).toInt(),
+                    (10 * d).toInt(),
+                    0
+                )
+            }
         }
         val etFind = EditText(activity).apply {
             hint = if (isBn) "পেজে খুঁজুন..." else "Find in page..."
@@ -167,7 +178,14 @@ object SmartBuiltInBrowser {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM or Gravity.END
-            ).apply { setMargins(0, 0, (14 * d).toInt(), (14 * d).toInt()) }
+            ).apply {
+                setMargins(
+                    0,
+                    0,
+                    (14 * d).toInt(),
+                    if (SmartProFeatures.browserBarBottom) (70 * d).toInt() else (14 * d).toInt()
+                )
+            }
             setOnClickListener {
                 val vid = latestVideo ?: return@setOnClickListener
                 showVideoActionSheet(activity, vid, isBn)
@@ -178,11 +196,16 @@ object SmartBuiltInBrowser {
         webStack.addView(findBar)
         webStack.addView(videoBadge)
 
-        // Browser Top/Bottom Chrome Bar
+        // Browser Top/Bottom Floating Chrome Bar
         val chromeBox = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             background = SmartProFeatures.makeCard(pal.surface, 0f, null)
             setPadding((10 * d).toInt(), (6 * d).toInt(), (10 * d).toInt(), (6 * d).toInt())
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                if (SmartProFeatures.browserBarBottom) Gravity.BOTTOM else Gravity.TOP
+            )
         }
 
         val progressBar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -205,7 +228,7 @@ object SmartBuiltInBrowser {
             setTextColor(pal.accent)
             textSize = 12f
             gravity = Gravity.CENTER
-            setPadding((8 * d).toInt(), 0, (4 * d).toInt(), 0)
+            setPadding((6 * d).toInt(), 0, (3 * d).toInt(), 0)
         }
 
         val etUrl = EditText(activity).apply {
@@ -216,9 +239,10 @@ object SmartBuiltInBrowser {
             background = null
             isSingleLine = true
             setSelectAllOnFocus(true)
+            setPadding((2 * d).toInt(), 0, (2 * d).toInt(), 0)
             imeOptions = EditorInfo.IME_ACTION_GO
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-                        setOnEditorActionListener { v, actionId, _ ->
+            setOnEditorActionListener { v, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
                     val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
                     imm.hideSoftInputFromWindow(v.windowToken, 0)
@@ -230,16 +254,14 @@ object SmartBuiltInBrowser {
                     true
                 } else false
             }
-
-            
         }
 
         val btnStar = TextView(activity).apply {
             text = "☆"
             setTextColor(pal.textSecondary)
-            textSize = 16f
+            textSize = 15.5f
             gravity = Gravity.CENTER
-            setPadding((8 * d).toInt(), 0, (8 * d).toInt(), 0)
+            setPadding((4 * d).toInt(), 0, (4 * d).toInt(), 0)
             setOnClickListener {
                 val (u, t, _) = callbacks.getCurrentTabInfo()
                 if (u.isNotBlank()) {
@@ -259,9 +281,9 @@ object SmartBuiltInBrowser {
         val btnReloadInline = TextView(activity).apply {
             text = "↻"
             setTextColor(pal.textPrimary)
-            textSize = 16f
+            textSize = 15.5f
             gravity = Gravity.CENTER
-            setPadding((8 * d).toInt(), 0, (8 * d).toInt(), 0)
+            setPadding((4 * d).toInt(), 0, (6 * d).toInt(), 0)
             setOnClickListener { callbacks.onReload() }
         }
 
@@ -303,15 +325,10 @@ object SmartBuiltInBrowser {
         chromeBox.addView(addressRow)
 
 
-        if (SmartProFeatures.browserBarBottom) {
-            root.addView(webStack)
-            root.addView(chromeBox)
-        } else {
-            root.addView(chromeBox)
-            root.addView(webStack)
-        }
+        root.addView(webStack)
+        root.addView(chromeBox)
 
-            fun openBrowserMenu() {
+        fun openBrowserMenu() {
             showBrowserMenuSheet(
                 activity = activity,
                 anchorView = btnMenuMini,
@@ -325,13 +342,35 @@ object SmartBuiltInBrowser {
 
         btnMenuMini.setOnClickListener { openBrowserMenu() }
 
-                var isBarHidden = false
+        fun stableChromeHeightPx(): Int {
+            val pbExtra = if (progressBar.visibility == View.VISIBLE) progressBar.height + (4 * d).toInt() else 0
+            return (chromeBox.height - pbExtra).takeIf { it > 0 } ?: (54 * d).toInt()
+        }
+
+        var isBarHidden = false
         fun setChromeBarVisible(show: Boolean) {
             if (isBarHidden == !show) return
             isBarHidden = !show
             val dir = if (SmartProFeatures.browserBarBottom) 1f else -1f
-            val dist = (chromeBox.height.takeIf { it > 0 } ?: (58 * d).toInt()).toFloat() * dir
-            chromeBox.animate().translationY(if (show) 0f else dist).alpha(if (show) 1f else 0f).setDuration(200L).start()
+            val h = stableChromeHeightPx()
+            val dist = (h + (20 * d).toInt()).toFloat() * dir
+            chromeBox.animate().cancel()
+            if (show) {
+                chromeBox.visibility = View.VISIBLE
+                chromeBox.animate().translationY(0f).alpha(1f).setDuration(200L).start()
+            } else {
+                chromeBox.animate().translationY(dist).alpha(0f).setDuration(180L).withEndAction {
+                    if (isBarHidden) chromeBox.visibility = View.GONE
+                }.start()
+            }
+            callbacks.onChromeBarVisibilityChanged(show, h)
+        }
+        chromeBox.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            val newH = bottom - top
+            val oldH = oldBottom - oldTop
+            if (newH > 0 && newH != oldH && !isBarHidden) {
+                callbacks.onChromeBarVisibilityChanged(true, stableChromeHeightPx())
+            }
         }
         val updateHeader: (String, String, Boolean, Boolean, Boolean, Int) -> Unit =
             { url, _, isIncognito, canBack, canFwd, progress ->
@@ -346,7 +385,7 @@ object SmartBuiltInBrowser {
                 if (progress in 1..99) { progressBar.visibility = View.VISIBLE; progressBar.progress = progress } else progressBar.visibility = View.GONE
             }
         val showDetectedVideo: (DetectedVideo) -> Unit = { vid -> latestVideo = vid; videoBadge.visibility = View.VISIBLE }
-        onChromeReady(webHost, updateHeader, showDetectedVideo, ::openBrowserMenu)
+        onChromeReady(webHost, updateHeader, showDetectedVideo, ::openBrowserMenu, ::setChromeBarVisible)
         return root
     }
 

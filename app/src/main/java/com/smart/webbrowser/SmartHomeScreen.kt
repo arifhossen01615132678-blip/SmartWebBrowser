@@ -52,6 +52,11 @@ object SmartHomeScreen {
         private data class CachedAppItem(val pkg: String, val name: String, val icon: android.graphics.drawable.Drawable)
     @Volatile private var cachedPhoneApps: List<CachedAppItem>? = null
     @Volatile private var isLoadingPhoneApps = false
+    private var homeInsetsRef: ((Int, Int) -> Unit)? = null
+
+    fun applyHomeInsets(topPx: Int, bottomPx: Int) {
+        homeInsetsRef?.invoke(topPx, bottomPx)
+    }
 
 
     private fun resolveInputToUrl(context: Context, raw: String): String =
@@ -102,6 +107,14 @@ object SmartHomeScreen {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        homeInsetsRef = { topPx, bottomPx ->
+            stage.setPadding(
+                (16 * d).toInt(),
+                (18 * d).toInt() + topPx,
+                (16 * d).toInt(),
+                (16 * d).toInt() + bottomPx
             )
         }
 

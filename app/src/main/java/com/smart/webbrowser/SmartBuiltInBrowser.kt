@@ -8,6 +8,9 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -28,11 +31,13 @@ import android.webkit.WebView
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.graphics.PathParser
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -60,6 +65,35 @@ object SmartBuiltInBrowser {
         val onChromeBarVisibilityChanged: (Boolean, Int) -> Unit = { _, _ -> }
     )
 
+    private fun boldNavVector(
+        ctx: Context,
+        pathData: String,
+        strokeColor: Int,
+        strokeW: Float = 2.7f,
+        fillColor: Int? = null
+    ): BitmapDrawable {
+        val bmp = Bitmap.createBitmap(72, 72, Bitmap.Config.ARGB_8888)
+        val cv = Canvas(bmp)
+        cv.scale(3f, 3f)
+        val path = PathParser.createPathFromPathData(pathData)
+        if (fillColor != null) {
+            val fp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = fillColor
+                style = Paint.Style.FILL
+            }
+            cv.drawPath(path, fp)
+        }
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = strokeColor
+            style = Paint.Style.STROKE
+            strokeWidth = strokeW
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        cv.drawPath(path, p)
+        return BitmapDrawable(ctx.resources, bmp)
+    }
+
     fun buildBrowserContainer(
         activity: MainActivity,
         callbacks: BrowserChromeCallbacks,
@@ -68,7 +102,8 @@ object SmartBuiltInBrowser {
             updateHeader: (url: String, title: String, isIncognito: Boolean, canBack: Boolean, canFwd: Boolean, progress: Int) -> Unit,
             showDetectedVideo: (DetectedVideo) -> Unit,
             openMenu: () -> Unit,
-            setBarVisible: (Boolean) -> Unit
+            setBarVisible: (Boolean) -> Unit,
+            setBarBottomOffset: (offsetPx: Int, animate: Boolean) -> Unit
         ) -> Unit
     ): View {
         val d = activity.resources.displayMetrics.density
@@ -200,7 +235,7 @@ object SmartBuiltInBrowser {
         val chromeBox = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             background = SmartProFeatures.makeCard(pal.surface, 0f, null)
-            setPadding((10 * d).toInt(), (6 * d).toInt(), (10 * d).toInt(), (6 * d).toInt())
+            setPadding((6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -226,20 +261,20 @@ object SmartBuiltInBrowser {
         val tvStatusBadge = TextView(activity).apply {
             text = "●"
             setTextColor(pal.accent)
-            textSize = 12f
+            textSize = 11.5f
             gravity = Gravity.CENTER
-            setPadding((6 * d).toInt(), 0, (3 * d).toInt(), 0)
+            setPadding((7 * d).toInt(), 0, (4 * d).toInt(), 0)
         }
 
         val etUrl = EditText(activity).apply {
-            hint = if (isBn) "সার্চ করুন বা লিংক লিখুন..." else "Search or enter URL..."
+            hint = if (isBn) "সার্চ / লিংক..." else "Search or URL..."
             setTextColor(pal.textPrimary)
             setHintTextColor(pal.textSecondary)
-            textSize = 13.5f
+            textSize = 13f
             background = null
             isSingleLine = true
             setSelectAllOnFocus(true)
-            setPadding((2 * d).toInt(), 0, (2 * d).toInt(), 0)
+            setPadding((2 * d).toInt(), 0, (6 * d).toInt(), 0)
             imeOptions = EditorInfo.IME_ACTION_GO
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
             setOnEditorActionListener { v, actionId, _ ->
@@ -256,74 +291,93 @@ object SmartBuiltInBrowser {
             }
         }
 
-        val btnStar = TextView(activity).apply {
-            text = "☆"
-            setTextColor(pal.textSecondary)
-            textSize = 15.5f
-            gravity = Gravity.CENTER
-            setPadding((4 * d).toInt(), 0, (4 * d).toInt(), 0)
-            setOnClickListener {
-                val (u, t, _) = callbacks.getCurrentTabInfo()
-                if (u.isNotBlank()) {
-                    val added = SmartProFeatures.toggleBookmark(activity, t, u)
-                    text = if (added) "★" else "☆"
-                    setTextColor(if (added) pal.accent else pal.textSecondary)
-                    Toast.makeText(
-                        activity,
-                        if (added) (if (isBn) "বুকমার্ক সেভ হয়েছে" else "Bookmarked")
-                        else (if (isBn) "বুকমার্ক সরানো হয়েছে" else "Bookmark removed"),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-        }
-
-        val btnReloadInline = TextView(activity).apply {
-            text = "↻"
-            setTextColor(pal.textPrimary)
-            textSize = 15.5f
-            gravity = Gravity.CENTER
-            setPadding((4 * d).toInt(), 0, (6 * d).toInt(), 0)
-            setOnClickListener { callbacks.onReload() }
-        }
-
         val urlPill = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SmartProFeatures.makeCard(Color.parseColor("#12FFFFFF"), 99 * d, pal.border, (1 * d).toInt())
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, (38 * d).toInt(), 1f)
             addView(tvStatusBadge)
             addView(etUrl)
-            addView(btnStar)
-            addView(btnReloadInline)
         }
 
-                val btnTabCount = TextView(activity).apply {
-            text = "1"; setTextColor(pal.textPrimary); textSize = 12.5f; gravity = Gravity.CENTER
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            background = SmartProFeatures.makeCard(pal.card, 9 * d, pal.border, (1.4f * d).toInt())
-            layoutParams = LinearLayout.LayoutParams((28 * d).toInt(), (28 * d).toInt()).apply { marginStart = (6 * d).toInt() }
+        val starPath = "M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8l-5.8 3.1 1.1-6.5L2.6 9.8l6.5-.9Z"
+        val reloadPath = "M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"
+        val backPath = "M15.5 5l-7 7 7 7"
+        val homePath = "M3 10.5L12 3l9 7.5M5 9.5V20h14V9.5"
+        val fwdPath = "M8.5 5l7 7-7 7"
+
+        fun boldIconBtn(path: String, wDp: Int = 27, padDp: Int = 5, marginStartDp: Int = 0, marginEndDp: Int = 0, onTap: () -> Unit) =
+            ImageView(activity).apply {
+                setImageDrawable(boldNavVector(activity, path, Color.WHITE, 2.7f))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setPadding((padDp * d).toInt(), (padDp * d).toInt(), (padDp * d).toInt(), (padDp * d).toInt())
+                layoutParams = LinearLayout.LayoutParams((wDp * d).toInt(), (36 * d).toInt()).apply {
+                    marginStart = (marginStartDp * d).toInt()
+                    marginEnd = (marginEndDp * d).toInt()
+                }
+                setOnClickListener { onTap() }
+            }
+
+        val btnBackMini = boldIconBtn(backPath, wDp = 26, padDp = 5) { callbacks.onBack() }
+        val btnHomeMini = boldIconBtn(homePath, wDp = 27, padDp = 5) { callbacks.onGoHome() }
+        val btnFwdMini = boldIconBtn(fwdPath, wDp = 26, padDp = 5, marginEndDp = 4) { callbacks.onForward() }
+
+        val btnStar = boldIconBtn(starPath, wDp = 32, padDp = 6, marginStartDp = 6) {
+            val (u, t, _) = callbacks.getCurrentTabInfo()
+            if (u.isNotBlank()) {
+                val added = SmartProFeatures.toggleBookmark(activity, t, u)
+                val curPal = SmartProFeatures.palette(activity)
+                setImageDrawable(
+                    if (added) boldNavVector(activity, starPath, curPal.accent, 2.5f, curPal.accent)
+                    else boldNavVector(activity, starPath, Color.WHITE, 2.6f)
+                )
+                Toast.makeText(
+                    activity,
+                    if (added) (if (isBn) "বুকমার্ক সেভ হয়েছে" else "Bookmarked")
+                    else (if (isBn) "বুকমার্ক সরানো হয়েছে" else "Bookmark removed"),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
+        val btnReloadInline = boldIconBtn(reloadPath, wDp = 32, padDp = 6, marginStartDp = 4) {
+            callbacks.onReload()
+        }
+
+        val btnTabCount = TextView(activity).apply {
+            text = "1"
+            setTextColor(Color.WHITE)
+            textSize = 12.5f
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            background = SmartProFeatures.makeCard(pal.card, 9 * d, pal.border, (1.5f * d).toInt())
+            layoutParams = LinearLayout.LayoutParams((28 * d).toInt(), (28 * d).toInt()).apply {
+                marginStart = (6 * d).toInt()
+            }
             setOnClickListener { callbacks.onOpenTabs() }
         }
-        fun navIconBtn(sym: String, color: Int, onTap: () -> Unit) = TextView(activity).apply {
-            text = sym; setTextColor(color); textSize = 19f; gravity = Gravity.CENTER
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            layoutParams = LinearLayout.LayoutParams((28 * d).toInt(), (34 * d).toInt())
-            setOnClickListener { onTap() }
+
+        val btnMenuMini = TextView(activity).apply {
+            text = "⋮"
+            setTextColor(pal.accent)
+            textSize = 20f
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            layoutParams = LinearLayout.LayoutParams((30 * d).toInt(), (36 * d).toInt()).apply {
+                marginStart = (6 * d).toInt()
+            }
         }
-        val btnBackMini = navIconBtn("‹", pal.textPrimary) { callbacks.onBack() }
-        val btnHomeMini = navIconBtn("⌂", pal.textPrimary) { callbacks.onGoHome() }
-        val btnFwdMini = navIconBtn("›", pal.textPrimary) { callbacks.onForward() }
-        val btnMenuMini = navIconBtn("⋮", pal.accent) {}
+
         addressRow.addView(btnBackMini)
         addressRow.addView(btnHomeMini)
         addressRow.addView(btnFwdMini)
         addressRow.addView(urlPill)
+        addressRow.addView(btnStar)
+        addressRow.addView(btnReloadInline)
         addressRow.addView(btnTabCount)
         addressRow.addView(btnMenuMini)
         chromeBox.addView(progressBar)
         chromeBox.addView(addressRow)
-
 
         root.addView(webStack)
         root.addView(chromeBox)
@@ -347,13 +401,30 @@ object SmartBuiltInBrowser {
             return (chromeBox.height - pbExtra).takeIf { it > 0 } ?: (54 * d).toInt()
         }
 
+        var currentBottomOffsetPx = 0
         var isBarHidden = false
+
+        fun setBarBottomOffset(offsetPx: Int, animate: Boolean) {
+            if (currentBottomOffsetPx == offsetPx) return
+            currentBottomOffsetPx = offsetPx
+            if (!SmartProFeatures.browserBarBottom) return
+            val lp = chromeBox.layoutParams as? FrameLayout.LayoutParams ?: return
+            lp.bottomMargin = offsetPx
+            chromeBox.layoutParams = lp
+            val vlp = videoBadge.layoutParams as? FrameLayout.LayoutParams
+            if (vlp != null) {
+                vlp.bottomMargin = (70 * d).toInt() + offsetPx
+                videoBadge.layoutParams = vlp
+            }
+        }
+
         fun setChromeBarVisible(show: Boolean) {
             if (isBarHidden == !show) return
             isBarHidden = !show
             val dir = if (SmartProFeatures.browserBarBottom) 1f else -1f
             val h = stableChromeHeightPx()
-            val dist = (h + (20 * d).toInt()).toFloat() * dir
+            val extra = if (SmartProFeatures.browserBarBottom) currentBottomOffsetPx else 0
+            val dist = (h + extra + (20 * d).toInt()).toFloat() * dir
             chromeBox.animate().cancel()
             if (show) {
                 chromeBox.visibility = View.VISIBLE
@@ -380,12 +451,16 @@ object SmartBuiltInBrowser {
                 tvStatusBadge.text = if (isIncognito) "◆" else if (url.startsWith("https://")) "🔒" else "○"
                 tvStatusBadge.setTextColor(if (isIncognito) Color.parseColor("#A855F7") else curPal.accent)
                 val starred = SmartProFeatures.isBookmarked(activity, url)
-                btnStar.text = if (starred) "★" else "☆"; btnStar.setTextColor(if (starred) curPal.accent else curPal.textSecondary)
-                btnBackMini.alpha = if (canBack) 1f else 0.4f; btnFwdMini.alpha = if (canFwd) 1f else 0.4f
+                btnStar.setImageDrawable(
+                    if (starred) boldNavVector(activity, starPath, curPal.accent, 2.5f, curPal.accent)
+                    else boldNavVector(activity, starPath, Color.WHITE, 2.6f)
+                )
+                btnBackMini.alpha = if (canBack) 1f else 0.4f
+                btnFwdMini.alpha = if (canFwd) 1f else 0.4f
                 if (progress in 1..99) { progressBar.visibility = View.VISIBLE; progressBar.progress = progress } else progressBar.visibility = View.GONE
             }
         val showDetectedVideo: (DetectedVideo) -> Unit = { vid -> latestVideo = vid; videoBadge.visibility = View.VISIBLE }
-        onChromeReady(webHost, updateHeader, showDetectedVideo, ::openBrowserMenu, ::setChromeBarVisible)
+        onChromeReady(webHost, updateHeader, showDetectedVideo, ::openBrowserMenu, ::setChromeBarVisible, ::setBarBottomOffset)
         return root
     }
 

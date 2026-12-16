@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -17,8 +18,11 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Message
 import android.os.SystemClock
+import android.provider.MediaStore
+import android.util.Base64
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -26,8 +30,10 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -47,6 +53,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -81,6 +88,7 @@ class MainActivity : AppCompatActivity() {
     private var browserShowVideo: ((DetectedVideo) -> Unit)? = null
     private var browserOpenMenu: (() -> Unit)? = null
     private var browserSetBarVisible: ((Boolean) -> Unit)? = null
+    private var browserSetBarBottomOffset: ((Int, Boolean) -> Unit)? = null
     private var isBrowserBarVisible = true
     private var lastBrowserBarHeightPx = 0
 
@@ -117,7 +125,15 @@ class MainActivity : AppCompatActivity() {
     private val filePicker = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { res ->
-        val uris = WebChromeClient.FileChooserParams.parseResult(res.resultCode, res.data)
+        var uris = WebChromeClient.FileChooserParams.parseResult(res.resultCode, res.data)
+        if (uris == null && res.resultCode == RESULT_OK) {
+            val clip = res.data?.clipData
+            if (clip != null && clip.itemCount > 0) {
+                uris = Array(clip.itemCount) { idx -> clip.getItemAt(idx).uri }
+            } else {
+                res.data?.data?.let { single -> uris = arrayOf(single) }
+            }
+        }
         fileCallback?.onReceiveValue(uris)
         fileCallback = null
     }
@@ -270,14 +286,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateDockPositionForBrowser(animate: Boolean = true) {
+        SmartDockAndRecents.setDockOffsetY(0f, animate)
         val d = resources.displayMetrics.density
-        val shouldLift = currentScreen == "browser" &&
+        val dockH = if (isDockCurrentlyVisible && dockView.visibility == View.VISIBLE && dockView.height > 0) {
+            dockView.height + (8 * d).toInt()
+        } else {
+            currentDockClearPx()
+        }
+        val browserOffset = if (currentScreen == "browser" &&
             SmartProFeatures.browserBarBottom &&
-            isBrowserBarVisible &&
-            imeBottomPx == 0
-        val barH = if (lastBrowserBarHeightPx > 0) lastBrowserBarHeightPx else (54 * d).toInt()
-        val targetY = if (shouldLift) -(barH + 2f * d) else 0f
-        SmartDockAndRecents.setDockOffsetY(targetY, animate)
+            imeBottomPx == 0 &&
+            isDockCurrentlyVisible
+        ) dockH else 0
+        browserSetBarBottomOffset?.invoke(browserOffset, animate)
     }
 
     private fun applyNoteDockClearance(clearPx: Int) {
@@ -287,8 +308,8 @@ class MainActivity : AppCompatActivity() {
             "var s=document.getElementById('sw_note_dock_css');" +
             "if(!s){s=document.createElement('style');s.id='sw_note_dock_css';(document.head||document.documentElement).appendChild(s);}" +
             "s.textContent=c>0?" +
-            "('body{padding-bottom:'+(85+c)+'px !important;}.bottom-composer{bottom:'+(8+c)+'px !important;transition:bottom 0.18s ease;}.fab-copy-next{bottom:'+(68+c)+'px !important;transition:bottom 0.18s ease;}'):" +
-            "('body{padding-bottom:85px !important;}.bottom-composer{bottom:8px !important;transition:bottom 0.18s ease;}.fab-copy-next{bottom:68px !important;transition:bottom 0.18s ease;}');" +
+            "('body{padding-bottom:'+(85+c)+'px !important;}.container{padding-bottom:'+(95+c)+'px !important;}.bottom-chat-bar,.bulk-bar{bottom:'+c+'px !important;transition:bottom 0.18s ease;}#floatingCopyNext{bottom:'+(72+c)+'px !important;}#sendUndoToastBtn{bottom:'+(132+c)+'px !important;}#toast{bottom:'+(75+c)+'px !important;}'):" +
+            "('body{padding-bottom:85px !important;}.container{padding-bottom:95px !important;}.bottom-chat-bar,.bulk-bar{bottom:0px !important;transition:bottom 0.18s ease;}#floatingCopyNext{bottom:72px !important;}#sendUndoToastBtn{bottom:132px !important;}#toast{bottom:75px !important;}');" +
             "})();"
         wv.evaluateJavascript(js, null)
     }
@@ -426,6 +447,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun snapshotActiveTab() {
+        if (currentScreen == "note") {
+            noteTab?.let { nt ->
+                captureThumb(nt.webView)?.let { bmp -> nt.lastThumb = bmp }
+            }
+            return
+        }
         val cur = tabs.firstOrNull { it.id == activeTabId } ?: return
         val bmp = captureThumb(cur.webView) ?: return
         cur.lastThumb = bmp
@@ -553,6 +580,13 @@ class MainActivity : AppCompatActivity() {
         openBuiltInBrowser(url, newTab = false, isIncognito = false)
     }
 
+    private fun browserHomeUrl(): String {
+        val raw = SmartProFeatures.searchEngines
+            .getOrElse(SmartProFeatures.currentSearchEngine) { SmartProFeatures.searchEngines[0] }
+            .third.substringBefore("?").removeSuffix("search")
+        return if (raw.endsWith("/")) raw else "$raw/"
+    }
+
     private fun ensureBuiltInBrowserChrome() {
         if (browserChromeView != null && browserWebHost != null) return
         val callbacks = SmartBuiltInBrowser.BrowserChromeCallbacks(
@@ -568,8 +602,16 @@ class MainActivity : AppCompatActivity() {
                 val active = tabs.firstOrNull { it.id == activeTabId && !it.isWebApp }
                 if (active != null && active.webView.canGoBack()) active.webView.goBack()
             },
-                        onGoHome = { showHome() },
-
+            onGoHome = {
+                val homeUrl = browserHomeUrl()
+                val active = tabs.firstOrNull { it.id == activeTabId && !it.isWebApp }
+                if (active != null) {
+                    active.url = homeUrl
+                    active.webView.loadUrl(homeUrl)
+                } else {
+                    openBuiltInBrowser(homeUrl, newTab = false, isIncognito = false)
+                }
+            },
             onForward = {
                 val active = tabs.firstOrNull { it.id == activeTabId && !it.isWebApp }
                 if (active != null && active.webView.canGoForward()) active.webView.goForward()
@@ -577,13 +619,9 @@ class MainActivity : AppCompatActivity() {
             onReload = {
                 tabs.firstOrNull { it.id == activeTabId && !it.isWebApp }?.webView?.reload()
             },
-                        onOpenTabs = { showRecents(true) },
-
+            onOpenTabs = { showRecents(true) },
             onNewTab = { incog ->
-                val engineHome = SmartProFeatures.searchEngines
-                    .getOrElse(SmartProFeatures.currentSearchEngine) { SmartProFeatures.searchEngines[0] }
-                    .third.substringBefore("?").removeSuffix("search")
-                openBuiltInBrowser(engineHome, newTab = true, isIncognito = incog)
+                openBuiltInBrowser(browserHomeUrl(), newTab = true, isIncognito = incog)
             },
             onToggleDesktop = {
                 tabs.firstOrNull { it.id == activeTabId && !it.isWebApp }?.let { t ->
@@ -626,12 +664,13 @@ class MainActivity : AppCompatActivity() {
                 updateDockPositionForBrowser(animate = true)
             }
         )
-        browserChromeView = SmartBuiltInBrowser.buildBrowserContainer(this, callbacks) { wHost, updHdr, showVid, openMenu, setBarVis ->
+        browserChromeView = SmartBuiltInBrowser.buildBrowserContainer(this, callbacks) { wHost, updHdr, showVid, openMenu, setBarVis, setBarBottomOff ->
             browserWebHost = wHost
             browserUpdateHeader = updHdr
             browserShowVideo = showVid
             browserOpenMenu = openMenu
             browserSetBarVisible = setBarVis
+            browserSetBarBottomOffset = setBarBottomOff
         }
         browserHost.removeAllViews()
         browserHost.addView(browserChromeView)
@@ -648,6 +687,7 @@ class MainActivity : AppCompatActivity() {
         browserChromeView = null
         browserWebHost = null
         browserSetBarVisible = null
+        browserSetBarBottomOffset = null
         isBrowserBarVisible = true
         lastBrowserBarHeightPx = 0
         ensureBuiltInBrowserChrome()
@@ -836,6 +876,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun closeSmartNoteTab() {
+        noteTab?.webView?.destroy()
+        noteTab = null
+        noteHost.removeAllViews()
+        if (prevScreenBeforeRecents == "note") {
+            prevScreenBeforeRecents = "home"
+        }
+    }
+
     private fun showRecents(onlyBrowserTabs: Boolean = false) {
         if (currentScreen != "recents") {
             prevScreenBeforeRecents = currentScreen
@@ -851,28 +900,82 @@ class MainActivity : AppCompatActivity() {
             val activeBrowser = tabs.firstOrNull { !it.isWebApp && it.id == activeTabId } ?: tabs.firstOrNull { !it.isWebApp }
             if (activeBrowser != null) listOf(activeBrowser) + webApps else webApps
         }
-        val entries = filteredTabs.map { t ->
+        val entries = mutableListOf<SmartDockAndRecents.RecentEntry>()
+        filteredTabs.forEach { t ->
             val cardName = if (!onlyBrowserTabs && !t.isWebApp) (if (SmartProFeatures.isBn(this)) "ব্রাউজার" else "Browser") else t.name
-            SmartDockAndRecents.RecentEntry(t.id, cardName, t.url, t.locked, t.isWebApp, captureThumb(t.webView) ?: t.lastThumb)
+            val tag = if (t.isWebApp) "App" else "Tab"
+            entries.add(
+                SmartDockAndRecents.RecentEntry(
+                    id = t.id,
+                    name = cardName,
+                    url = t.url,
+                    locked = t.locked,
+                    isWebApp = t.isWebApp,
+                    thumb = captureThumb(t.webView) ?: t.lastThumb,
+                    kindLabel = tag
+                )
+            )
+        }
+        if (!onlyBrowserTabs) {
+            noteTab?.let { nt ->
+                val noteTitle = if (SmartProFeatures.isBn(this)) "স্মার্ট নোট" else "Smart Note"
+                val noteTag = if (SmartProFeatures.isBn(this)) "নোট" else "Note"
+                entries.add(
+                    SmartDockAndRecents.RecentEntry(
+                        id = nt.id,
+                        name = noteTitle,
+                        url = nt.url,
+                        locked = nt.locked,
+                        isWebApp = true,
+                        thumb = captureThumb(nt.webView) ?: nt.lastThumb,
+                        kindLabel = noteTag
+                    )
+                )
+            }
         }
         recentsHost.removeAllViews()
         recentsHost.addView(SmartDockAndRecents.buildRecentsView(
-            activity = this, entries = entries,
-            onOpen = { id -> tabs.firstOrNull { it.id == id }?.let { showTab(it) } },
-            onPin = { id, locked -> tabs.firstOrNull { it.id == id }?.locked = locked; persistTabsState() },
+            activity = this,
+            entries = entries,
+            onOpen = { id ->
+                if (id == "smart_note_tab") {
+                    openSmartNote()
+                } else {
+                    tabs.firstOrNull { it.id == id }?.let { showTab(it) }
+                }
+            },
+            onPin = { id, locked ->
+                if (id == "smart_note_tab") {
+                    noteTab?.locked = locked
+                } else {
+                    tabs.firstOrNull { it.id == id }?.locked = locked
+                    persistTabsState()
+                }
+            },
             onCloseOne = { id ->
-                if (!onlyBrowserTabs && tabs.firstOrNull { it.id == id }?.isWebApp == false) {
-                    tabs.filter { !it.isWebApp }.forEach { it.webView?.destroy(); thumbFile(it.id).delete() }
+                if (id == "smart_note_tab") {
+                    closeSmartNoteTab()
+                } else if (!onlyBrowserTabs && tabs.firstOrNull { it.id == id }?.isWebApp == false) {
+                    tabs.filter { !it.isWebApp }.forEach { it.webView.destroy(); thumbFile(it.id).delete() }
                     tabs.removeAll { !it.isWebApp }
                 } else {
-                    tabs.firstOrNull { it.id == id }?.webView?.destroy(); tabs.removeAll { it.id == id }; thumbFile(id).delete()
+                    tabs.firstOrNull { it.id == id }?.webView?.destroy()
+                    tabs.removeAll { it.id == id }
+                    thumbFile(id).delete()
                 }
-                persistTabsState(); if (tabs.isEmpty()) showHome() else showRecents(onlyBrowserTabs)
+                persistTabsState()
+                val hasAny = tabs.isNotEmpty() || (!onlyBrowserTabs && noteTab != null)
+                if (!hasAny) showHome() else showRecents(onlyBrowserTabs)
             },
             onClearUnlocked = {
-                tabs.filter { !it.locked && (!onlyBrowserTabs || !it.isWebApp) }.forEach { it.webView?.destroy(); thumbFile(it.id).delete() }
+                if (!onlyBrowserTabs && noteTab != null && noteTab?.locked != true) {
+                    closeSmartNoteTab()
+                }
+                tabs.filter { !it.locked && (!onlyBrowserTabs || !it.isWebApp) }.forEach { it.webView.destroy(); thumbFile(it.id).delete() }
                 tabs.removeAll { !it.locked && (!onlyBrowserTabs || !it.isWebApp) }
-                persistTabsState(); if (tabs.isEmpty()) showHome() else showRecents(onlyBrowserTabs)
+                persistTabsState()
+                val hasAny = tabs.isNotEmpty() || (!onlyBrowserTabs && noteTab != null)
+                if (!hasAny) showHome() else showRecents(onlyBrowserTabs)
             },
             onDismissEmpty = { returnFromRecents() }
         ))
@@ -1021,14 +1124,92 @@ class MainActivity : AppCompatActivity() {
                 addJavascriptInterface(object {
                     @JavascriptInterface
                     fun onTextCopied(txt: String) {
-                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("SmartNote", txt))
+                        runOnUiThread {
+                            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("SmartNote", txt))
+                        }
                     }
 
                     @JavascriptInterface
                     fun getClipboardText(): String {
                         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         return cm.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+                    }
+
+                    @JavascriptInterface
+                    fun saveDataUrl(dataUrl: String, contentDisp: String?, mimeType: String?) {
+                        runOnUiThread {
+                            saveDataUrlToDownloads(
+                                dataUrl = dataUrl,
+                                contentDisp = contentDisp,
+                                mimeHint = mimeType,
+                                isBn = SmartProFeatures.isBn(this@MainActivity)
+                            )
+                        }
+                    }
+
+                    @JavascriptInterface
+                    fun saveTextFile(fileName: String, content: String, mimeType: String?) {
+                        runOnUiThread {
+                            val safeName = fileName.ifBlank { "smart_note_${System.currentTimeMillis()}.txt" }
+                            val mime = mimeType?.takeIf { it.isNotBlank() } ?: "text/plain"
+                            saveBytesToDownloads(
+                                bytes = content.toByteArray(Charsets.UTF_8),
+                                fileName = safeName,
+                                mimeType = mime,
+                                isBn = SmartProFeatures.isBn(this@MainActivity)
+                            )
+                        }
+                    }
+
+                    @JavascriptInterface
+                    fun shareText(title: String?, text: String) {
+                        runOnUiThread {
+                            try {
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    if (!title.isNullOrBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
+                                    putExtra(Intent.EXTRA_TEXT, text)
+                                }
+                                startActivity(Intent.createChooser(share, title?.ifBlank { "Share Note" } ?: "Share Note"))
+                            } catch (_: Exception) {}
+                        }
+                    }
+
+                    @JavascriptInterface
+                    fun sha256Hex(input: String): String {
+                        return try {
+                            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                                .digest(input.toByteArray(Charsets.UTF_8))
+                            digest.joinToString("") { "%02x".format(it) }
+                        } catch (_: Exception) {
+                            ""
+                        }
+                    }
+
+                    @JavascriptInterface
+                    fun shareFile(fileName: String, content: String, mimeType: String?) {
+                        runOnUiThread {
+                            try {
+                                val cleanName = fileName.ifBlank { "smart_note_backup.json" }
+                                    .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                                val outFile = File(cacheDir, cleanName)
+                                FileOutputStream(outFile).use { it.write(content.toByteArray(Charsets.UTF_8)) }
+                                val uri = FileProvider.getUriForFile(
+                                    this@MainActivity,
+                                    "$packageName.fileprovider",
+                                    outFile
+                                )
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = mimeType?.takeIf { it.isNotBlank() } ?: "application/json"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                startActivity(Intent.createChooser(share, "Share Backup"))
+                            } catch (_: Exception) {
+                                shareText(fileName, content)
+                            }
+                        }
                     }
                 }, "AndroidNoteBridge")
             }
@@ -1077,6 +1258,85 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun saveDataUrlToDownloads(
+        dataUrl: String,
+        contentDisp: String?,
+        mimeHint: String?,
+        isBn: Boolean
+    ) {
+        try {
+            val commaIdx = dataUrl.indexOf(',')
+            if (commaIdx <= 0) return
+            val header = dataUrl.substring(5, commaIdx) // after "data:"
+            val payload = dataUrl.substring(commaIdx + 1)
+            val isBase64 = header.split(";").any { it.equals("base64", ignoreCase = true) }
+            val headerMime = header.substringBefore(";").trim().ifBlank { null }
+            val mimeType = headerMime ?: mimeHint?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
+            val bytes = if (isBase64) {
+                Base64.decode(payload, Base64.DEFAULT)
+            } else {
+                Uri.decode(payload).toByteArray(Charsets.UTF_8)
+            }
+            var guessed = URLUtil.guessFileName(dataUrl, contentDisp, mimeType)
+            if (guessed.isBlank() || guessed.startsWith("download", true)) {
+                val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
+                    ?: when {
+                        mimeType.contains("json", true) -> "json"
+                        mimeType.contains("text", true) -> "txt"
+                        mimeType.contains("png", true) -> "png"
+                        mimeType.contains("jpeg", true) || mimeType.contains("jpg", true) -> "jpg"
+                        else -> "bin"
+                    }
+                guessed = "smart_note_${System.currentTimeMillis()}.$ext"
+            }
+            saveBytesToDownloads(bytes, guessed, mimeType, isBn)
+        } catch (_: Exception) {
+            Toast.makeText(
+                this,
+                if (isBn) "ফাইল সেভ করতে সমস্যা হয়েছে" else "Failed to save file",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private fun saveBytesToDownloads(
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String,
+        isBn: Boolean
+    ) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/SmartWeb")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("MediaStore insert failed")
+                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+                contentResolver.update(uri, done, null, null)
+            } else {
+                val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+                if (!dir.exists()) dir.mkdirs()
+                FileOutputStream(File(dir, fileName), false).use { it.write(bytes) }
+            }
+            Toast.makeText(
+                this,
+                if (isBn) "Downloads/SmartWeb-এ সেভ হয়েছে: $fileName" else "Saved: $fileName",
+                Toast.LENGTH_SHORT
+            ).show()
+        } catch (_: Exception) {
+            Toast.makeText(
+                this,
+                if (isBn) "ফাইল সেভ করতে সমস্যা হয়েছে" else "Failed to save file",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun createConfiguredWebView(
         isWebApp: Boolean,
@@ -1093,6 +1353,11 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             allowFileAccess = true
             allowContentAccess = true
+            @Suppress("DEPRECATION")
+            allowFileAccessFromFileURLs = true
+            @Suppress("DEPRECATION")
+            allowUniversalAccessFromFileURLs = true
+            javaScriptCanOpenWindowsAutomatically = true
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             if (isIncognito) {
                 cacheMode = WebSettings.LOAD_NO_CACHE
@@ -1116,7 +1381,26 @@ class MainActivity : AppCompatActivity() {
         cm.setAcceptThirdPartyCookies(this, !isIncognito)
 
         setDownloadListener { url, _, cd, mime, _ ->
-            SmartDownloadManager.startInAppDownload(this@MainActivity, SmartProFeatures.isBn(this@MainActivity), url, cd, mime)
+            val isBn = SmartProFeatures.isBn(this@MainActivity)
+            when {
+                url.startsWith("data:", true) -> {
+                    saveDataUrlToDownloads(url, cd, mime, isBn)
+                }
+                url.startsWith("blob:", true) -> {
+                    val safeUrl = JSONObject.quote(url)
+                    val safeCd = JSONObject.quote(cd ?: "")
+                    val safeMime = JSONObject.quote(mime ?: "")
+                    val js = "(function(){fetch($safeUrl).then(function(r){return r.blob();}).then(function(b){" +
+                        "var fr=new FileReader();fr.onloadend=function(){" +
+                        "if(window.AndroidNoteBridge&&window.AndroidNoteBridge.saveDataUrl){" +
+                        "window.AndroidNoteBridge.saveDataUrl(fr.result,$safeCd,$safeMime);" +
+                        "}};fr.readAsDataURL(b);}).catch(function(){});})();"
+                    this.evaluateJavascript(js, null)
+                }
+                else -> {
+                    SmartDownloadManager.startInAppDownload(this@MainActivity, isBn, url, cd, mime)
+                }
+            }
         }
 
         webChromeClient = object : WebChromeClient() {
@@ -1165,12 +1449,48 @@ class MainActivity : AppCompatActivity() {
             ): Boolean {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = filePathCallback
+                val allowMultiple = fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+                val accept = fileChooserParams?.acceptTypes?.joinToString(",")?.trim().orEmpty()
                 return try {
-                    fileChooserParams?.createIntent()?.let { filePicker.launch(it) }
+                    val intent = when {
+                        accept.contains("image/", ignoreCase = true) -> {
+                            Intent(Intent.ACTION_GET_CONTENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "image/*"
+                            }
+                        }
+                        accept.isBlank() || accept.contains(".json", ignoreCase = true) || !accept.contains("/") -> {
+                            Intent(Intent.ACTION_GET_CONTENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "*/*"
+                            }
+                        }
+                        else -> {
+                            fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "*/*"
+                            }
+                        }
+                    }
+                    if (allowMultiple) {
+                        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    }
+                    filePicker.launch(intent)
                     true
                 } catch (_: Exception) {
-                    fileCallback = null
-                    false
+                    try {
+                        val fallback = Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                            if (allowMultiple) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        }
+                        filePicker.launch(Intent.createChooser(fallback, "Select File"))
+                        true
+                    } catch (_: Exception) {
+                        fileCallback?.onReceiveValue(null)
+                        fileCallback = null
+                        false
+                    }
                 }
             }
 
@@ -1281,8 +1601,48 @@ class MainActivity : AppCompatActivity() {
                     if (tab.isWebApp && currentScreen == "webapp" && activeTabId == tab.id) {
                         applyWebAppDockClearance(view, currentDockClearPx())
                     }
-                } else if (tab.id == "smart_note_tab" && currentScreen == "note") {
-                    applyNoteDockClearance(currentDockClearPx())
+                } else if (tab.id == "smart_note_tab") {
+                    val noteBridgePoly = "(function(){" +
+                        "if(!window.AndroidNoteBridge)return;" +
+                        "if(!navigator.clipboard){navigator.clipboard={};}" +
+                        "navigator.clipboard.writeText=function(t){try{window.AndroidNoteBridge.onTextCopied(String(t||''));}catch(e){}return Promise.resolve();};" +
+                        "navigator.clipboard.readText=function(){try{return Promise.resolve(String(window.AndroidNoteBridge.getClipboardText()||''));}catch(e){return Promise.resolve('');}};" +
+                        "navigator.canShare=function(){return true;};" +
+                        "navigator.share=function(d){return new Promise(function(res){" +
+                        "try{if(d&&d.files&&d.files.length){var f=d.files[0];" +
+                        "var sendTxt=function(txt){window.AndroidNoteBridge.shareFile(f.name||'smart_note.json',txt,f.type||'application/json');res();};" +
+                        "if(f.text){f.text().then(sendTxt).catch(function(){res();});}" +
+                        "else{var fr=new FileReader();fr.onload=function(){sendTxt(String(fr.result||''));};fr.onerror=function(){res();};fr.readAsText(f);}" +
+                        "}else{window.AndroidNoteBridge.shareText((d&&d.title)||'Smart Note',(d&&(d.text||d.url))||'');res();}" +
+                        "}catch(e){res();}});};" +
+                        "if(!window.__swAnchorClickHooked){window.__swAnchorClickHooked=true;" +
+                        "var origClick=HTMLAnchorElement.prototype.click;" +
+                        "HTMLAnchorElement.prototype.click=function(){" +
+                        "var h=this.getAttribute('href')||this.href||'';var dl=this.getAttribute('download')||'';" +
+                        "if(h.indexOf('data:')===0&&window.AndroidNoteBridge.saveDataUrl){" +
+                        "window.AndroidNoteBridge.saveDataUrl(h,dl?('attachment; filename=\"'+dl+'\"'):'','');return;}" +
+                        "return origClick.apply(this,arguments);};}" +
+                        "if((!window.crypto||!window.crypto.subtle)&&window.AndroidNoteBridge.sha256Hex){" +
+                        "if(!window.crypto)window.crypto={};" +
+                        "window.crypto.subtle={digest:function(_alg,buf){" +
+                        "var str=typeof buf==='string'?buf:new TextDecoder().decode(buf);" +
+                        "var hex=window.AndroidNoteBridge.sha256Hex(str)||'';" +
+                        "var bytes=new Uint8Array(hex.length/2);" +
+                        "for(var i=0;i<bytes.length;i++){bytes[i]=parseInt(hex.substr(i*2,2),16);}" +
+                        "return Promise.resolve(bytes.buffer);}};" +
+                        "}" +
+                        "window.onAndroidBack=function(){" +
+                        "var dr=document.getElementById('bTabsDrawerBackdrop');if(dr&&!dr.classList.contains('hidden')){if(typeof closeBrowserMenus==='function')closeBrowserMenus();return 'handled';}" +
+                        "var mn=document.getElementById('bThreeDotMenu');if(mn&&!mn.classList.contains('hidden')){if(typeof closeBrowserMenus==='function')closeBrowserMenus();return 'handled';}" +
+                        "var br=document.getElementById('inAppBrowserLayer');if(br&&!br.classList.contains('hidden')){if(typeof toggleBrowserMode==='function')toggleBrowserMode(false);return 'handled';}" +
+                        "var mc=document.getElementById('modalContainer');if(mc&&mc.innerHTML!==''){if(typeof closeModal==='function')closeModal();return 'handled';}" +
+                        "if(typeof currentNoteId!=='undefined'&&currentNoteId!==null){if(typeof goHome==='function')goHome();return 'handled';}" +
+                        "return 'exit';};" +
+                        "})();"
+                    view?.evaluateJavascript(noteBridgePoly, null)
+                    if (currentScreen == "note") {
+                        applyNoteDockClearance(currentDockClearPx())
+                    }
                 }
                 if (!tab.isWebApp && activeTabId == tab.id) syncBrowserHeader(tab, 100)
             }

@@ -42,7 +42,8 @@ object SmartDockAndRecents {
         val url: String,
         var locked: Boolean,
         val isWebApp: Boolean,
-        val thumb: Bitmap?
+        val thumb: Bitmap?,
+        val kindLabel: String = if (isWebApp) "App" else "Tab"
     )
 
     private val iconPacks = linkedMapOf(
@@ -617,7 +618,7 @@ object SmartDockAndRecents {
                     ).apply { marginEnd = (16 * d).toInt() }
                 }
                 val badge = item.name.trim().take(1).uppercase(Locale.US).ifEmpty { "W" }
-                val kindTag = if (item.isWebApp) "App" else "Tab"
+                val kindTag = item.kindLabel
                 col.addView(TextView(activity).apply {
                     text = "$badge • ${item.name}  [$kindTag]"
                     setTextColor(pal.textPrimary)

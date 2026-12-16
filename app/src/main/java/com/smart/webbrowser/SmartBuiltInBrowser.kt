@@ -306,7 +306,7 @@ object SmartBuiltInBrowser {
         val homePath = "M3 10.5L12 3l9 7.5M5 9.5V20h14V9.5"
         val fwdPath = "M8.5 5l7 7-7 7"
 
-        fun boldIconBtn(path: String, wDp: Int = 27, padDp: Int = 5, marginStartDp: Int = 0, marginEndDp: Int = 0, onTap: () -> Unit) =
+        fun boldIconBtn(path: String, wDp: Int = 27, padDp: Int = 5, marginStartDp: Int = 0, marginEndDp: Int = 0, onTap: ImageView.() -> Unit) =
             ImageView(activity).apply {
                 setImageDrawable(boldNavVector(activity, path, Color.WHITE, 2.7f))
                 scaleType = ImageView.ScaleType.FIT_CENTER
@@ -315,7 +315,7 @@ object SmartBuiltInBrowser {
                     marginStart = (marginStartDp * d).toInt()
                     marginEnd = (marginEndDp * d).toInt()
                 }
-                setOnClickListener { onTap() }
+                setOnClickListener { this.onTap() }
             }
 
         val btnBackMini = boldIconBtn(backPath, wDp = 26, padDp = 5) { callbacks.onBack() }

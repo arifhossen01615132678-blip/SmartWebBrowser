@@ -776,7 +776,11 @@ class MainActivity : AppCompatActivity() {
                 if (prevScreenBeforeRecents != "home" && prevTab != null) showTab(prevTab) else showHome()
             }
         ))
-        
+           showOnlyHost(recentsHost)
+        SmartDockAndRecents.syncDockVisibility(this, false)
+        updateStageInsets()
+    }
+     
 
     private fun showWebAppMenu(tab: WebTab) {
         val isBn = SmartProFeatures.isBn(this)

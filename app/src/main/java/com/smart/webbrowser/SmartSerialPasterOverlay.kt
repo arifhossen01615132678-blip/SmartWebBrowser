@@ -10,12 +10,16 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.EditorInfo
 import android.webkit.WebView
 import android.widget.CheckBox
@@ -50,8 +54,17 @@ class SmartSerialPasterOverlay(
     private var edgeYFraction = 0.45f
     private var loopEnabled = false
     private var autoEnterEnabled = false
+    private var autoHideSeconds = 4 // 0 = Off, 3, 4, 5
     private var panelExpanded = false
     private var isVisibleAllowed = false
+    private var activeDialogCount = 0
+
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private val autoHideRunnable = Runnable {
+        if (panelExpanded && activeDialogCount == 0) {
+            togglePanel(false)
+        }
+    }
 
     private var handleView: FrameLayout? = null
     private var handlePill: View? = null
@@ -100,6 +113,9 @@ class SmartSerialPasterOverlay(
         edgeYFraction = prefs.getFloat("edge_y_frac", 0.45f).coerceIn(0.12f, 0.85f)
         loopEnabled = prefs.getBoolean("loop_enabled", false)
         autoEnterEnabled = prefs.getBoolean("auto_enter", false)
+        autoHideSeconds = prefs.getInt("auto_hide_seconds", 4).let {
+            if (it == 0 || it == 3 || it == 4 || it == 5) it else 4
+        }
     }
 
     private fun saveState() {
@@ -112,13 +128,27 @@ class SmartSerialPasterOverlay(
             .putFloat("edge_y_frac", edgeYFraction)
             .putBoolean("loop_enabled", loopEnabled)
             .putBoolean("auto_enter", autoEnterEnabled)
+            .putInt("auto_hide_seconds", autoHideSeconds)
             .apply()
+    }
+
+    private fun cancelAutoHide() {
+        uiHandler.removeCallbacks(autoHideRunnable)
+    }
+
+    private fun scheduleAutoHide() {
+        cancelAutoHide()
+        if (panelExpanded && autoHideSeconds > 0 && activeDialogCount == 0) {
+            uiHandler.postDelayed(autoHideRunnable, autoHideSeconds * 1000L)
+        }
     }
 
     fun setVisibleAllowed(allowed: Boolean) {
         isVisibleAllowed = allowed
         if (!allowed) {
+            cancelAutoHide()
             panelExpanded = false
+            panelView?.animate()?.cancel()
             panelView?.visibility = View.GONE
             handleView?.visibility = View.GONE
         } else {
@@ -509,17 +539,64 @@ class SmartSerialPasterOverlay(
     }
 
     private fun togglePanel(show: Boolean) {
-        panelExpanded = show
         val p = panelView ?: return
+        p.animate().cancel()
         if (show && isVisibleAllowed) {
+            val wasExpanded = panelExpanded && p.visibility == View.VISIBLE
+            panelExpanded = true
             refreshUi()
             p.visibility = View.VISIBLE
             p.bringToFront()
             handleView?.bringToFront()
             p.post { positionPanel() }
             positionPanel()
+            if (!wasExpanded) {
+                val offsetX = if (edgeSide == "left") -18f * d else 18f * d
+                p.pivotX = if (edgeSide == "left") 0f else p.layoutParams.width.toFloat()
+                p.pivotY = (if (p.height > 0) p.height else (195 * d).toInt()) * 0.45f
+                p.alpha = 0f
+                p.scaleX = 0.84f
+                p.scaleY = 0.84f
+                p.translationX = offsetX
+                p.animate()
+                    .alpha(1f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .translationX(0f)
+                    .setDuration(220L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .start()
+            } else {
+                p.alpha = 1f
+                p.scaleX = 1f
+                p.scaleY = 1f
+                p.translationX = 0f
+            }
+            scheduleAutoHide()
         } else {
-            p.visibility = View.GONE
+            cancelAutoHide()
+            if (!panelExpanded && p.visibility == View.GONE) return
+            panelExpanded = false
+            val offsetX = if (edgeSide == "left") -16f * d else 16f * d
+            p.pivotX = if (edgeSide == "left") 0f else p.layoutParams.width.toFloat()
+            p.pivotY = (if (p.height > 0) p.height else (195 * d).toInt()) * 0.45f
+            p.animate()
+                .alpha(0f)
+                .scaleX(0.86f)
+                .scaleY(0.86f)
+                .translationX(offsetX)
+                .setDuration(170L)
+                .setInterpolator(AccelerateInterpolator())
+                .withEndAction {
+                    if (!panelExpanded) {
+                        p.visibility = View.GONE
+                        p.alpha = 1f
+                        p.scaleX = 1f
+                        p.scaleY = 1f
+                        p.translationX = 0f
+                    }
+                }
+                .start()
         }
     }
 
@@ -533,6 +610,7 @@ class SmartSerialPasterOverlay(
         }
         saveState()
         refreshUi()
+        scheduleAutoHide()
     }
 
     private fun refreshUi() {
@@ -575,15 +653,11 @@ class SmartSerialPasterOverlay(
             cm.setPrimaryClip(ClipData.newPlainText("SerialPaster", text))
         } catch (_: Exception) {}
 
-        // Try direct paste into focused Android EditText first (outside WebView)
+        // Try direct paste into focused Android EditText first (outside WebView): clear all then paste
         val focusedView = activity.currentFocus
         if (focusedView is EditText) {
-            val editable = focusedView.text
-            val start = focusedView.selectionStart.coerceAtLeast(0)
-            val end = focusedView.selectionEnd.coerceAtLeast(0)
-            val lo = minOf(start, end).coerceAtMost(editable.length)
-            val hi = maxOf(start, end).coerceAtMost(editable.length)
-            editable.replace(lo, hi, text)
+            focusedView.setText(text)
+            focusedView.setSelection(text.length.coerceAtMost(focusedView.text?.length ?: 0))
             if (autoEnterEnabled) {
                 focusedView.onEditorAction(EditorInfo.IME_ACTION_DONE)
             }
@@ -591,7 +665,7 @@ class SmartSerialPasterOverlay(
             return
         }
 
-        // Otherwise inject into focused input/textarea/contenteditable inside active WebView
+        // Otherwise clear existing text and paste into focused input/textarea/contenteditable inside active WebView
         val wv = getActiveWebView()
         if (wv != null) {
             val qText = JSONObject.quote(text)
@@ -610,21 +684,26 @@ class SmartSerialPasterOverlay(
                     if (tag === 'input' || tag === 'textarea') {
                       var proto = tag === 'textarea' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
                       var setter = Object.getOwnPropertyDescriptor(proto, 'value');
-                      var nextVal = val;
-                      if (typeof el.selectionStart === 'number' && typeof el.selectionEnd === 'number') {
-                        var s = el.selectionStart, e = el.selectionEnd, cur = el.value || '';
-                        nextVal = cur.slice(0, s) + val + cur.slice(e);
-                      }
-                      if (setter && setter.set) { setter.set.call(el, nextVal); }
-                      else { el.value = nextVal; }
+                      if (setter && setter.set) { setter.set.call(el, ''); }
+                      else { el.value = ''; }
+                      el.dispatchEvent(new Event('input', { bubbles: true }));
+                      if (setter && setter.set) { setter.set.call(el, val); }
+                      else { el.value = val; }
                       if (typeof el.setSelectionRange === 'function') {
-                        var pos = (typeof el.selectionStart === 'number' ? el.selectionStart : 0) + val.length;
-                        try { el.setSelectionRange(pos, pos); } catch(_) {}
+                        try { el.setSelectionRange(val.length, val.length); } catch(_) {}
                       }
                       el.dispatchEvent(new Event('input', { bubbles: true }));
                       el.dispatchEvent(new Event('change', { bubbles: true }));
                     } else if (el.isContentEditable) {
-                      document.execCommand('insertText', false, val);
+                      try {
+                        document.execCommand('selectAll', false, null);
+                        document.execCommand('delete', false, null);
+                        document.execCommand('insertText', false, val);
+                      } catch (_) {
+                        el.textContent = val;
+                      }
+                      el.dispatchEvent(new Event('input', { bubbles: true }));
+                      el.dispatchEvent(new Event('change', { bubbles: true }));
                     } else {
                       return 'copied_only';
                     }
@@ -669,6 +748,7 @@ class SmartSerialPasterOverlay(
         }
         saveState()
         refreshUi()
+        scheduleAutoHide()
     }
 
     private fun toast(msg: String) {
@@ -708,6 +788,14 @@ class SmartSerialPasterOverlay(
         hdr.addView(close, LinearLayout.LayoutParams((32 * d).toInt(), (30 * d).toInt()))
         wrap.addView(hdr)
         dlg.setContentView(wrap)
+        dlg.setOnShowListener {
+            activeDialogCount++
+            cancelAutoHide()
+        }
+        dlg.setOnDismissListener {
+            activeDialogCount = (activeDialogCount - 1).coerceAtLeast(0)
+            if (activeDialogCount == 0) scheduleAutoHide()
+        }
         dlg.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setLayout((activity.resources.displayMetrics.widthPixels * 0.92f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -784,6 +872,53 @@ class SmartSerialPasterOverlay(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = (8 * d).toInt() })
+
+        val autoHideLabel = TextView(activity).apply {
+            text = if (isBn()) "অটো হাইড টাইমার:" else "Auto Hide Timer:"
+            textSize = 12f
+            setTextColor(Color.parseColor("#CBD5E1"))
+            setPadding(0, (4 * d).toInt(), 0, (6 * d).toInt())
+        }
+        wrap.addView(autoHideLabel)
+
+        val autoHideRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (10 * d).toInt() }
+        }
+        val pal = SmartProFeatures.palette(activity)
+        val hideOptions = listOf(0, 3, 4, 5)
+        hideOptions.forEachIndexed { idx, sec ->
+            val selected = autoHideSeconds == sec
+            val chipLabel = if (sec == 0) (if (isBn()) "বন্ধ" else "Off") else "${sec}s"
+            val chip = TextView(activity).apply {
+                text = chipLabel
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setPadding(0, (8 * d).toInt(), 0, (8 * d).toInt())
+                setTextColor(if (selected) pal.accentText else Color.WHITE)
+                background = GradientDrawable().apply {
+                    cornerRadius = 10f * d
+                    setColor(if (selected) pal.accent else Color.parseColor("#20FFFFFF"))
+                }
+                setOnClickListener {
+                    autoHideSeconds = sec
+                    saveState()
+                    dlg.dismiss()
+                    openSettingsDialog()
+                }
+            }
+            autoHideRow.addView(
+                chip,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (idx < hideOptions.lastIndex) rightMargin = (5 * d).toInt()
+                }
+            )
+        }
+        wrap.addView(autoHideRow)
 
         val swLoop = Switch(activity).apply {
             text = if (isBn()) "লিস্ট শেষ হলে আবার শুরু থেকে (Loop)" else "Repeat / Loop from #1 when finished"

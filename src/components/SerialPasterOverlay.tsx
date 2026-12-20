@@ -20,6 +20,7 @@ interface SavedPasterState {
   edgeYFrac: number;
   loopEnabled: boolean;
   autoEnter: boolean;
+  autoHideSeconds: number;
 }
 
 interface SerialPasterOverlayProps {
@@ -49,6 +50,9 @@ function loadState(): SavedPasterState {
             : 0.45,
         loopEnabled: !!parsed.loopEnabled,
         autoEnter: !!parsed.autoEnter,
+        autoHideSeconds: [0, 3, 4, 5].includes(Number(parsed.autoHideSeconds))
+          ? Number(parsed.autoHideSeconds)
+          : 4,
       };
     }
   } catch {
@@ -61,6 +65,7 @@ function loadState(): SavedPasterState {
     edgeYFrac: 0.45,
     loopEnabled: false,
     autoEnter: false,
+    autoHideSeconds: 4,
   };
 }
 
@@ -93,8 +98,10 @@ export const SerialPasterOverlay: React.FC<SerialPasterOverlayProps> = ({
   const [skipMarked, setSkipMarked] = useState(false);
   const [splitMultiLine, setSplitMultiLine] = useState(true);
   const [toast, setToast] = useState('');
+  const [activityTick, setActivityTick] = useState(0);
 
   const lastFocusedRef = useRef<HTMLElement | null>(null);
+  const autoHideTimerRef = useRef<number | null>(null);
   const dragRef = useRef<{
     dragging: boolean;
     moved: boolean;
@@ -109,6 +116,25 @@ export const SerialPasterOverlay: React.FC<SerialPasterOverlayProps> = ({
       // ignore
     }
   }, [state]);
+
+  useEffect(() => {
+    if (autoHideTimerRef.current) {
+      window.clearTimeout(autoHideTimerRef.current);
+      autoHideTimerRef.current = null;
+    }
+    if (!panelOpen || modal !== 'none' || state.autoHideSeconds <= 0) return;
+    autoHideTimerRef.current = window.setTimeout(() => {
+      setPanelOpen(false);
+    }, state.autoHideSeconds * 1000);
+    return () => {
+      if (autoHideTimerRef.current) {
+        window.clearTimeout(autoHideTimerRef.current);
+        autoHideTimerRef.current = null;
+      }
+    };
+  }, [panelOpen, modal, state.autoHideSeconds, activityTick]);
+
+  const bumpAutoHide = () => setActivityTick((t) => t + 1);
 
   useEffect(() => {
     const onFocusIn = (e: FocusEvent) => {
@@ -181,21 +207,28 @@ export const SerialPasterOverlay: React.FC<SerialPasterOverlayProps> = ({
     ) {
       target.focus();
       if (target.isContentEditable) {
-        document.execCommand('insertText', false, text);
+        try {
+          document.execCommand('selectAll', false, undefined);
+          document.execCommand('delete', false, undefined);
+          document.execCommand('insertText', false, text);
+        } catch {
+          target.textContent = text;
+        }
+        target.dispatchEvent(new Event('input', { bubbles: true }));
+        target.dispatchEvent(new Event('change', { bubbles: true }));
       } else if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
         const proto =
           target instanceof HTMLTextAreaElement
             ? HTMLTextAreaElement.prototype
             : HTMLInputElement.prototype;
         const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-        const start = target.selectionStart ?? target.value.length;
-        const end = target.selectionEnd ?? target.value.length;
-        const nextVal = target.value.slice(0, start) + text + target.value.slice(end);
-        if (setter) setter.call(target, nextVal);
-        else target.value = nextVal;
-        const caret = start + text.length;
+        if (setter) setter.call(target, '');
+        else target.value = '';
+        target.dispatchEvent(new Event('input', { bubbles: true }));
+        if (setter) setter.call(target, text);
+        else target.value = text;
         try {
-          target.setSelectionRange(caret, caret);
+          target.setSelectionRange(text.length, text.length);
         } catch {
           // ignore input types that disallow selection
         }
@@ -212,6 +245,7 @@ export const SerialPasterOverlay: React.FC<SerialPasterOverlayProps> = ({
       );
     }
 
+    bumpAutoHide();
     setState((prev) => {
       if (prev.queue.length === 0) return prev;
       if (prev.currentIndex + 1 < prev.queue.length) {
@@ -356,18 +390,27 @@ export const SerialPasterOverlay: React.FC<SerialPasterOverlayProps> = ({
         />
       </button>
 
-      {/* Compact floating control panel */}
-      {panelOpen && (
-        <div
-          className={`fixed z-40 w-[238px] rounded-2xl border bg-[#121620]/95 p-3 text-[#F3F2EE] shadow-2xl backdrop-blur-md ${
-            edgeSide === 'left' ? 'left-[30px]' : 'right-[30px]'
-          }`}
-          style={{
-            top: `clamp(72px, ${topPx}, calc(100vh - 260px))`,
-            transform: 'translateY(-25%)',
-            borderColor: `${accent}66`,
-          }}
-        >
+      {/* Compact animated floating control panel */}
+      <div
+        className={`fixed z-40 w-[238px] rounded-2xl border bg-[#121620]/95 p-3 text-[#F3F2EE] shadow-2xl backdrop-blur-md transition-all duration-200 ease-out ${
+          edgeSide === 'left' ? 'left-[30px] origin-left' : 'right-[30px] origin-right'
+        } ${
+          panelOpen
+            ? 'pointer-events-auto scale-100 translate-x-0 opacity-100'
+            : `pointer-events-none scale-90 opacity-0 ${
+                edgeSide === 'left' ? '-translate-x-4' : 'translate-x-4'
+              }`
+        }`}
+        style={{
+          top: `clamp(72px, ${topPx}, calc(100vh - 260px))`,
+          transform: `translateY(-25%) ${
+            panelOpen
+              ? 'translateX(0) scale(1)'
+              : `translateX(${edgeSide === 'left' ? '-16px' : '16px'}) scale(0.86)`
+          }`,
+          borderColor: `${accent}66`,
+        }}
+      >
           <div className="mb-2 flex items-center gap-1.5">
             <span className="flex-1 text-xs font-bold" style={{ color: accent }}>
               {isBn ? 'সিরিয়াল পেস্ট' : 'Serial Paster'}
@@ -430,7 +473,8 @@ export const SerialPasterOverlay: React.FC<SerialPasterOverlayProps> = ({
           <div className="grid grid-cols-4 gap-1.5">
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                bumpAutoHide();
                 setState((prev) => ({
                   ...prev,
                   currentIndex:
@@ -441,15 +485,16 @@ export const SerialPasterOverlay: React.FC<SerialPasterOverlayProps> = ({
                       : prev.loopEnabled
                       ? prev.queue.length - 1
                       : 0,
-                }))
-              }
+                }));
+              }}
               className="flex items-center justify-center rounded-lg bg-white/10 py-1.5 hover:bg-white/20"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                bumpAutoHide();
                 setState((prev) => ({
                   ...prev,
                   currentIndex:
@@ -460,8 +505,8 @@ export const SerialPasterOverlay: React.FC<SerialPasterOverlayProps> = ({
                       : prev.loopEnabled
                       ? 0
                       : prev.queue.length - 1,
-                }))
-              }
+                }));
+              }}
               className="flex items-center justify-center rounded-lg bg-white/10 py-1.5 hover:bg-white/20"
             >
               <ChevronRight className="h-3.5 w-3.5" />
@@ -469,6 +514,7 @@ export const SerialPasterOverlay: React.FC<SerialPasterOverlayProps> = ({
             <button
               type="button"
               onClick={() => {
+                bumpAutoHide();
                 setState((prev) => ({ ...prev, currentIndex: 0 }));
                 showToast(isBn ? '১ নম্বর থেকে শুরু হবে' : 'Reset to #1');
               }}
@@ -485,7 +531,6 @@ export const SerialPasterOverlay: React.FC<SerialPasterOverlayProps> = ({
             </button>
           </div>
         </div>
-      )}
 
       {/* Modal backdrop */}
       {modal !== 'none' && (
@@ -537,6 +582,32 @@ export const SerialPasterOverlay: React.FC<SerialPasterOverlayProps> = ({
                     {isBn ? 'বাটন সাইড: ' : 'Handle Side: '}
                     {edgeSide === 'left' ? 'Left' : 'Right'}
                   </button>
+                  <div className="rounded-xl bg-white/5 px-3 py-2">
+                    <div className="mb-1.5 text-[11px] text-slate-300">
+                      {isBn ? 'অটো হাইড টাইমার:' : 'Auto Hide Timer:'}
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[0, 3, 4, 5].map((sec) => {
+                        const active = state.autoHideSeconds === sec;
+                        return (
+                          <button
+                            key={sec}
+                            type="button"
+                            onClick={() =>
+                              setState((prev) => ({ ...prev, autoHideSeconds: sec }))
+                            }
+                            className="rounded-lg py-1.5 text-[11px] font-bold transition"
+                            style={{
+                              backgroundColor: active ? accent : 'rgba(255,255,255,0.1)',
+                              color: active ? '#0c0f16' : '#f3f2ee',
+                            }}
+                          >
+                            {sec === 0 ? (isBn ? 'বন্ধ' : 'Off') : `${sec}s`}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                   <label className="flex items-center justify-between rounded-xl bg-white/5 px-3 py-2 text-xs">
                     <span>{isBn ? 'লিস্ট শেষ হলে আবার শুরু (Loop)' : 'Loop from #1 when finished'}</span>
                     <input

@@ -115,6 +115,8 @@ class MainActivity : AppCompatActivity() {
     private val tabs = mutableListOf<WebTab>()
     private var noteTab: WebTab? = null
     private lateinit var webAppAutoSave: SmartWebAppAutoSave
+    private lateinit var serialPaster: SmartSerialPasterOverlay
+    private var pendingSharedWebAppUrl: String? = null
     private var noteTabPageReady = false
     private var noteTabLoadedAtMs = 0L
     private val pendingNoteScripts = mutableListOf<Pair<String, ((String?) -> Unit)?>>()
@@ -246,6 +248,12 @@ class MainActivity : AppCompatActivity() {
             runNoteJs = { js, onResult -> runSmartNoteJs(js, onResult) },
             openNoteAtLine = { folderId, lineIdx -> openSmartNoteAtLine(folderId, lineIdx) }
         )
+        serialPaster = SmartSerialPasterOverlay(
+            activity = this,
+            root = root,
+            getActiveWebView = { getCurrentlyVisibleWebView() },
+            runNoteJs = { js, onResult -> runSmartNoteJs(js, onResult) }
+        )
         setContentView(root)
         applyAppThemeEverywhere()
 
@@ -262,13 +270,21 @@ class MainActivity : AppCompatActivity() {
         syncPinFromFirebase()
 
         val launchUrl = intent?.dataString
+        val sharedWebAppUrl = extractSharedWebAppUrl(intent)
+        if (!sharedWebAppUrl.isNullOrBlank()) {
+            pendingSharedWebAppUrl = sharedWebAppUrl
+        }
         showAppOpeningSplash {
             SmartProFeatures.requireSpecialCodeOnLaunch(this, SmartProFeatures.isBn(this)) {
                 isUnlocked = true
                 window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 pushPinToFirebase(SmartProFeatures.getSpecialCode(this))
                 restoreTabsState()
-                if (!launchUrl.isNullOrBlank() && (launchUrl.startsWith("http://") || launchUrl.startsWith("https://"))) {
+                val pendingShare = pendingSharedWebAppUrl
+                pendingSharedWebAppUrl = null
+                if (!pendingShare.isNullOrBlank()) {
+                    openSharedUrlInWebApp(pendingShare)
+                } else if (!launchUrl.isNullOrBlank() && (launchUrl.startsWith("http://") || launchUrl.startsWith("https://"))) {
                     openBuiltInBrowser(launchUrl, newTab = false, isIncognito = false)
                 } else {
                     val lastScreen = prefs.getString("last_screen", "home") ?: "home"
@@ -280,12 +296,48 @@ class MainActivity : AppCompatActivity() {
                         showHome()
                     }
                 }
+                serialPaster.setVisibleAllowed(currentScreen != "recents" && customVideoView == null)
             }
         }
     }
 
+    private fun extractSharedWebAppUrl(srcIntent: Intent?): String? {
+        if (srcIntent == null || srcIntent.action != Intent.ACTION_SEND) return null
+        val sharedText = srcIntent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+        if (sharedText.isEmpty()) return null
+        val match = Regex("https?://[^\\s<>\"'\\)]+", RegexOption.IGNORE_CASE).find(sharedText)
+        val raw = match?.value ?: return null
+        return raw.trimEnd('.', ',', ';', '!', '?')
+    }
+
+    private fun openSharedUrlInWebApp(url: String) {
+        val targetHost = normalizedRootHost(url)
+        val existing = tabs.firstOrNull {
+            it.isWebApp && (it.rootUrl.equals(url, true) ||
+                (targetHost.isNotEmpty() && normalizedRootHost(it.rootUrl) == targetHost))
+        }
+        if (existing != null) {
+            existing.url = url
+            existing.webView.loadUrl(url)
+            webAppAutoSave.onTabOpened(existing.id, existing.rootUrl)
+            showTab(existing)
+            return
+        }
+        openWebAppTab(url, "")
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
+        val sharedUrl = extractSharedWebAppUrl(intent)
+        if (!sharedUrl.isNullOrBlank()) {
+            if (isUnlocked) {
+                openSharedUrlInWebApp(sharedUrl)
+            } else {
+                pendingSharedWebAppUrl = sharedUrl
+            }
+            return
+        }
         val u = intent.dataString
         if (isUnlocked && !u.isNullOrBlank() && (u.startsWith("http://") || u.startsWith("https://"))) {
             openBuiltInBrowser(u, newTab = true, isIncognito = false)
@@ -555,6 +607,9 @@ class MainActivity : AppCompatActivity() {
         }
         if (::webAppAutoSave.isInitialized) {
             webAppAutoSave.onScreenChanged(currentScreen)
+        }
+        if (::serialPaster.isInitialized) {
+            serialPaster.setVisibleAllowed(isUnlocked && currentScreen != "recents" && customVideoView == null)
         }
     }
 
@@ -1653,6 +1708,7 @@ class MainActivity : AppCompatActivity() {
                 fullscreenBox.addView(view)
                 fullscreenBox.visibility = View.VISIBLE
                 fullscreenBox.bringToFront()
+                if (::serialPaster.isInitialized) serialPaster.setVisibleAllowed(false)
             }
 
             override fun onHideCustomView() {
@@ -1661,6 +1717,9 @@ class MainActivity : AppCompatActivity() {
                 customVideoCb?.onCustomViewHidden()
                 customVideoView = null
                 customVideoCb = null
+                if (::serialPaster.isInitialized) {
+                    serialPaster.setVisibleAllowed(isUnlocked && currentScreen != "recents")
+                }
             }
         }
 
@@ -1757,6 +1816,14 @@ class MainActivity : AppCompatActivity() {
                     if (tab.isWebApp && !tab.isIncognito && tab.id != "smart_note_tab") {
                         webAppAutoSave.onPageFinished(tab.id, view, url, tab.rootUrl)
                     }
+                    view?.evaluateJavascript(
+                        "(function(){if(window.__swFocusTrack)return;window.__swFocusTrack=true;" +
+                            "document.addEventListener('focusin',function(e){" +
+                            "var t=e.target;if(!t)return;var tg=(t.tagName||'').toLowerCase();" +
+                            "if(tg==='input'||tg==='textarea'||t.isContentEditable){window.__swLastFocusedInput=t;}" +
+                            "},true);})();",
+                        null
+                    )
                 } else if (tab.id == "smart_note_tab") {
                     val noteBridgePoly = "(function(){" +
                         "if(!window.AndroidNoteBridge)return;" +
@@ -1956,6 +2023,9 @@ class MainActivity : AppCompatActivity() {
         attachTrackpad()
         if (browserChromeView != null) {
             onBrowserSettingsUpdated()
+        }
+        if (::serialPaster.isInitialized) {
+            serialPaster.refreshTheme()
         }
     }
 

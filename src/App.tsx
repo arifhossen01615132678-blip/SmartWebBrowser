@@ -4,6 +4,7 @@ import { HomeScreen } from './components/HomeScreen';
 import { OverlayModal } from './components/OverlayModal';
 import { PinLockScreen } from './components/PinLockScreen';
 import { RecentsView } from './components/RecentsView';
+import { SerialPasterOverlay } from './components/SerialPasterOverlay';
 import { SmartNoteView } from './components/SmartNoteView';
 import { SplashScreen } from './components/SplashScreen';
 import { TrackpadOverlay } from './components/TrackpadOverlay';
@@ -345,6 +346,13 @@ export function App() {
 
           {/* Floating Bottom Dock */}
           <Dock prefs={prefs} onUpdatePrefs={updatePrefs} onAction={handleDockAction} />
+
+          {/* Edge-Docked Floating Serial Paster */}
+          <SerialPasterOverlay
+            theme={prefs.home_th}
+            lang={prefs.lang}
+            visible={screen !== 'recents'}
+          />
 
           {/* Smart Download Manager Modal */}
           <DownloadManagerModal

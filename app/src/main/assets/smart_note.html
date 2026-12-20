@@ -252,6 +252,7 @@
   .pill-send-btn { width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: var(--accent-text); font-size: 15px; padding: 0; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
   #floatingCopyNext {
     position: fixed; bottom: 72px; right: 16px; z-index: 560;
+    width: max-content; height: fit-content; max-height: 48px; white-space: nowrap; flex-shrink: 0;
     background: linear-gradient(135deg, var(--accent), #ff5722); color: #000;
     border: 2px solid rgba(255,255,255,0.35); border-radius: 50px;
     padding: 11px 18px; font-size: 13.5px; font-weight: 800;
@@ -1499,12 +1500,13 @@
   // === Draggable Floating Copy Next ===
   (function initDraggableFloatCopy() {
     const floatBtn = document.getElementById('floatingCopyNext');
-    let isDrag = false, moved = false, sx, sy, il, it;
+    let isDrag = false, moved = false, sx = 0, sy = 0, il = 0, it = 0, bw = 0, bh = 0;
     floatBtn.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
     floatBtn.addEventListener('touchmove', (e) => { e.preventDefault(); e.stopPropagation(); }, { passive: false });
     floatBtn.addEventListener('pointerdown', (e) => {
       isDrag = true; moved = false; sx = e.clientX; sy = e.clientY;
-      const r = floatBtn.getBoundingClientRect(); il = r.left; it = r.top;
+      const r = floatBtn.getBoundingClientRect();
+      il = r.left; it = r.top; bw = r.width; bh = r.height;
       floatBtn.setPointerCapture(e.pointerId);
     });
     floatBtn.addEventListener('pointermove', (e) => {
@@ -1512,14 +1514,24 @@
       const dx = e.clientX - sx, dy = e.clientY - sy;
       if (Math.abs(dx) > 5 || Math.abs(dy) > 5) moved = true;
       if (moved) {
-        floatBtn.style.right = 'auto'; floatBtn.style.bottom = 'auto';
-        floatBtn.style.left = Math.max(6, Math.min(il + dx, window.innerWidth - floatBtn.offsetWidth - 6)) + 'px';
-        floatBtn.style.top = Math.max(50, Math.min(it + dy, window.innerHeight - floatBtn.offsetHeight - 6)) + 'px';
+        const nextLeft = Math.max(6, Math.min(il + dx, window.innerWidth - bw - 6));
+        const nextTop = Math.max(50, Math.min(it + dy, window.innerHeight - bh - 6));
+        floatBtn.style.setProperty('right', 'auto', 'important');
+        floatBtn.style.setProperty('bottom', 'auto', 'important');
+        floatBtn.style.setProperty('width', 'max-content', 'important');
+        floatBtn.style.setProperty('height', 'auto', 'important');
+        floatBtn.style.setProperty('left', nextLeft + 'px', 'important');
+        floatBtn.style.setProperty('top', nextTop + 'px', 'important');
       }
     });
     floatBtn.addEventListener('pointerup', (e) => {
-      if (!isDrag) return; isDrag = false; floatBtn.releasePointerCapture(e.pointerId);
+      if (!isDrag) return; isDrag = false;
+      try { floatBtn.releasePointerCapture(e.pointerId); } catch (_) {}
       if (!moved) copyNextUnmarked();
+    });
+    floatBtn.addEventListener('pointercancel', (e) => {
+      isDrag = false;
+      try { floatBtn.releasePointerCapture(e.pointerId); } catch (_) {}
     });
   })();
 

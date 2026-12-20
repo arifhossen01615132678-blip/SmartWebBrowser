@@ -55,6 +55,9 @@ class SmartSerialPasterOverlay(
     private var loopEnabled = false
     private var autoEnterEnabled = false
     private var autoHideSeconds = 4 // 0 = Off, 3, 4, 5
+    private var hasCustomPanelPos = false
+    private var panelXFrac = 0.2f
+    private var panelYFrac = 0.35f
     private var panelExpanded = false
     private var isVisibleAllowed = false
     private var activeDialogCount = 0
@@ -116,6 +119,9 @@ class SmartSerialPasterOverlay(
         autoHideSeconds = prefs.getInt("auto_hide_seconds", 4).let {
             if (it == 0 || it == 3 || it == 4 || it == 5) it else 4
         }
+        hasCustomPanelPos = prefs.getBoolean("has_custom_panel_pos", false)
+        panelXFrac = prefs.getFloat("panel_x_frac", 0.2f).coerceIn(0f, 1f)
+        panelYFrac = prefs.getFloat("panel_y_frac", 0.35f).coerceIn(0f, 1f)
     }
 
     private fun saveState() {
@@ -129,6 +135,9 @@ class SmartSerialPasterOverlay(
             .putBoolean("loop_enabled", loopEnabled)
             .putBoolean("auto_enter", autoEnterEnabled)
             .putInt("auto_hide_seconds", autoHideSeconds)
+            .putBoolean("has_custom_panel_pos", hasCustomPanelPos)
+            .putFloat("panel_x_frac", panelXFrac)
+            .putFloat("panel_y_frac", panelYFrac)
             .apply()
     }
 
@@ -337,14 +346,73 @@ class SmartSerialPasterOverlay(
             }
         }
 
-        // Header row
+        // Header row (drag handle for moving the pop-up anywhere on screen)
         val hdr = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (1 * d).toInt(), 0, (2 * d).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = (8 * d).toInt() }
+        }
+        var pDownRawX = 0f
+        var pDownRawY = 0f
+        var pStartX = 0f
+        var pStartY = 0f
+        var pMoved = false
+        hdr.setOnTouchListener { _, ev ->
+            val p = panelView ?: return@setOnTouchListener false
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    pDownRawX = ev.rawX
+                    pDownRawY = ev.rawY
+                    pStartX = p.x
+                    pStartY = p.y
+                    pMoved = false
+                    cancelAutoHide()
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = ev.rawX - pDownRawX
+                    val dy = ev.rawY - pDownRawY
+                    if (abs(dx) > 5f * d || abs(dy) > 5f * d) {
+                        pMoved = true
+                    }
+                    if (pMoved) {
+                        val rw = root.width.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels
+                        val rh = root.height.takeIf { it > 0 } ?: activity.resources.displayMetrics.heightPixels
+                        val pw = p.width.takeIf { it > 0 } ?: p.layoutParams.width
+                        val ph = p.height.takeIf { it > 0 } ?: (195 * d).toInt()
+                        val minX = 6f * d
+                        val maxX = (rw - pw - 6f * d).coerceAtLeast(minX)
+                        val minY = 28f * d
+                        val maxY = (rh - ph - 20f * d).coerceAtLeast(minY)
+                        p.x = (pStartX + dx).coerceIn(minX, maxX)
+                        p.y = (pStartY + dy).coerceIn(minY, maxY)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (pMoved) {
+                        val rw = root.width.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels
+                        val rh = root.height.takeIf { it > 0 } ?: activity.resources.displayMetrics.heightPixels
+                        hasCustomPanelPos = true
+                        panelXFrac = (p.x / rw.toFloat()).coerceIn(0f, 1f)
+                        panelYFrac = (p.y / rh.toFloat()).coerceIn(0f, 1f)
+                        saveState()
+                    }
+                    scheduleAutoHide()
+                    true
+                }
+                else -> false
+            }
+        }
+        val gripTv = TextView(activity).apply {
+            text = "⋮⋮ "
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#94A3B8"))
         }
         val titleTv = TextView(activity).apply {
             text = if (isBn()) "সিরিয়াল পেস্ট" else "Serial Paster"
@@ -370,6 +438,7 @@ class SmartSerialPasterOverlay(
         val btnClose = makeMiniIconBtn("✕") {
             togglePanel(false)
         }
+        hdr.addView(gripTv)
         hdr.addView(titleTv)
         hdr.addView(progressTv)
         hdr.addView(btnSettings, LinearLayout.LayoutParams((28 * d).toInt(), (26 * d).toInt()).apply { leftMargin = (5 * d).toInt() })
@@ -526,14 +595,23 @@ class SmartSerialPasterOverlay(
         val p = panelView ?: return
         val rw = root.width.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels
         val rh = root.height.takeIf { it > 0 } ?: activity.resources.displayMetrics.heightPixels
-        val pw = p.layoutParams.width
+        val pw = p.width.takeIf { it > 0 } ?: p.layoutParams.width
+        val estH = if (p.height > 0) p.height else (195 * d).toInt()
+        if (hasCustomPanelPos) {
+            val minX = 6f * d
+            val maxX = (rw - pw - 6f * d).coerceAtLeast(minX)
+            val minY = 28f * d
+            val maxY = (rh - estH - 20f * d).coerceAtLeast(minY)
+            p.x = (panelXFrac * rw).coerceIn(minX, maxX)
+            p.y = (panelYFrac * rh).coerceIn(minY, maxY)
+            return
+        }
         val margin = 8f * d
         p.x = if (edgeSide == "left") {
             (h.layoutParams.width + margin).coerceAtMost((rw - pw - margin).coerceAtLeast(0f))
         } else {
             (rw - h.layoutParams.width - pw - margin).coerceAtLeast(margin)
         }
-        val estH = if (p.height > 0) p.height else (195 * d).toInt()
         val desiredY = h.y - estH * 0.25f
         p.y = desiredY.coerceIn(40f * d, (rh - estH - 84f * d).coerceAtLeast(40f * d))
     }

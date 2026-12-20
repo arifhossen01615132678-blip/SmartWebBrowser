@@ -21,6 +21,9 @@ interface SavedPasterState {
   loopEnabled: boolean;
   autoEnter: boolean;
   autoHideSeconds: number;
+  hasCustomPanelPos: boolean;
+  panelXFrac: number;
+  panelYFrac: number;
 }
 
 interface SerialPasterOverlayProps {
@@ -53,6 +56,15 @@ function loadState(): SavedPasterState {
         autoHideSeconds: [0, 3, 4, 5].includes(Number(parsed.autoHideSeconds))
           ? Number(parsed.autoHideSeconds)
           : 4,
+        hasCustomPanelPos: !!parsed.hasCustomPanelPos,
+        panelXFrac:
+          typeof parsed.panelXFrac === 'number'
+            ? Math.min(1, Math.max(0, parsed.panelXFrac))
+            : 0.2,
+        panelYFrac:
+          typeof parsed.panelYFrac === 'number'
+            ? Math.min(1, Math.max(0, parsed.panelYFrac))
+            : 0.35,
       };
     }
   } catch {
@@ -66,6 +78,9 @@ function loadState(): SavedPasterState {
     loopEnabled: false,
     autoEnter: false,
     autoHideSeconds: 4,
+    hasCustomPanelPos: false,
+    panelXFrac: 0.2,
+    panelYFrac: 0.35,
   };
 }
 
@@ -108,6 +123,17 @@ export const SerialPasterOverlay: React.FC<SerialPasterOverlayProps> = ({
     startY: number;
     startFrac: number;
   }>({ dragging: false, moved: false, startY: 0, startFrac: 0.45 });
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const panelDragRef = useRef<{
+    dragging: boolean;
+    startX: number;
+    startY: number;
+    origLeft: number;
+    origTop: number;
+    pw: number;
+    ph: number;
+  }>({ dragging: false, startX: 0, startY: 0, origLeft: 0, origTop: 0, pw: 238, ph: 200 });
+  const [isDraggingPanel, setIsDraggingPanel] = useState(false);
 
   useEffect(() => {
     try {
@@ -122,7 +148,7 @@ export const SerialPasterOverlay: React.FC<SerialPasterOverlayProps> = ({
       window.clearTimeout(autoHideTimerRef.current);
       autoHideTimerRef.current = null;
     }
-    if (!panelOpen || modal !== 'none' || state.autoHideSeconds <= 0) return;
+    if (!panelOpen || modal !== 'none' || isDraggingPanel || state.autoHideSeconds <= 0) return;
     autoHideTimerRef.current = window.setTimeout(() => {
       setPanelOpen(false);
     }, state.autoHideSeconds * 1000);
@@ -132,7 +158,7 @@ export const SerialPasterOverlay: React.FC<SerialPasterOverlayProps> = ({
         autoHideTimerRef.current = null;
       }
     };
-  }, [panelOpen, modal, state.autoHideSeconds, activityTick]);
+  }, [panelOpen, modal, isDraggingPanel, state.autoHideSeconds, activityTick]);
 
   const bumpAutoHide = () => setActivityTick((t) => t + 1);
 
@@ -390,28 +416,88 @@ export const SerialPasterOverlay: React.FC<SerialPasterOverlayProps> = ({
         />
       </button>
 
-      {/* Compact animated floating control panel */}
+      {/* Compact animated draggable floating control panel */}
       <div
-        className={`fixed z-40 w-[238px] rounded-2xl border bg-[#121620]/95 p-3 text-[#F3F2EE] shadow-2xl backdrop-blur-md transition-all duration-200 ease-out ${
-          edgeSide === 'left' ? 'left-[30px] origin-left' : 'right-[30px] origin-right'
+        ref={panelRef}
+        className={`fixed z-40 w-[238px] rounded-2xl border bg-[#121620]/95 p-3 text-[#F3F2EE] shadow-2xl backdrop-blur-md ${
+          isDraggingPanel ? '' : 'transition-all duration-200 ease-out'
+        } ${
+          edgeSide === 'left' ? 'origin-left' : 'origin-right'
         } ${
           panelOpen
-            ? 'pointer-events-auto scale-100 translate-x-0 opacity-100'
-            : `pointer-events-none scale-90 opacity-0 ${
-                edgeSide === 'left' ? '-translate-x-4' : 'translate-x-4'
-              }`
+            ? 'pointer-events-auto opacity-100'
+            : 'pointer-events-none opacity-0'
         }`}
         style={{
-          top: `clamp(72px, ${topPx}, calc(100vh - 260px))`,
-          transform: `translateY(-25%) ${
-            panelOpen
-              ? 'translateX(0) scale(1)'
-              : `translateX(${edgeSide === 'left' ? '-16px' : '16px'}) scale(0.86)`
-          }`,
+          ...(state.hasCustomPanelPos
+            ? {
+                left: `clamp(6px, ${Math.round(state.panelXFrac * 100)}vw, calc(100vw - 244px))`,
+                top: `clamp(28px, ${Math.round(state.panelYFrac * 100)}vh, calc(100vh - 220px))`,
+                transform: panelOpen
+                  ? 'scale(1)'
+                  : `translateX(${edgeSide === 'left' ? '-16px' : '16px'}) scale(0.86)`,
+              }
+            : {
+                ...(edgeSide === 'left' ? { left: '30px' } : { right: '30px' }),
+                top: `clamp(72px, ${topPx}, calc(100vh - 260px))`,
+                transform: `translateY(-25%) ${
+                  panelOpen
+                    ? 'translateX(0) scale(1)'
+                    : `translateX(${edgeSide === 'left' ? '-16px' : '16px'}) scale(0.86)`
+                }`,
+              }),
           borderColor: `${accent}66`,
         }}
       >
-          <div className="mb-2 flex items-center gap-1.5">
+          <div
+            onPointerDown={(e) => {
+              if ((e.target as HTMLElement).closest('button')) return;
+              const rect = panelRef.current?.getBoundingClientRect();
+              if (!rect) return;
+              panelDragRef.current = {
+                dragging: true,
+                startX: e.clientX,
+                startY: e.clientY,
+                origLeft: rect.left,
+                origTop: rect.top,
+                pw: rect.width,
+                ph: rect.height,
+              };
+              setIsDraggingPanel(true);
+              (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              if (!panelDragRef.current.dragging) return;
+              const d = panelDragRef.current;
+              const nextLeft = Math.max(
+                6,
+                Math.min(d.origLeft + (e.clientX - d.startX), window.innerWidth - d.pw - 6)
+              );
+              const nextTop = Math.max(
+                28,
+                Math.min(d.origTop + (e.clientY - d.startY), window.innerHeight - d.ph - 20)
+              );
+              setState((prev) => ({
+                ...prev,
+                hasCustomPanelPos: true,
+                panelXFrac: nextLeft / window.innerWidth,
+                panelYFrac: nextTop / window.innerHeight,
+              }));
+            }}
+            onPointerUp={() => {
+              if (!panelDragRef.current.dragging) return;
+              panelDragRef.current.dragging = false;
+              setIsDraggingPanel(false);
+              bumpAutoHide();
+            }}
+            onPointerCancel={() => {
+              panelDragRef.current.dragging = false;
+              setIsDraggingPanel(false);
+              bumpAutoHide();
+            }}
+            className="mb-2 flex cursor-grab touch-none select-none items-center gap-1.5 active:cursor-grabbing"
+          >
+            <span className="text-[11px] font-bold leading-none text-slate-400">⋮⋮</span>
             <span className="flex-1 text-xs font-bold" style={{ color: accent }}>
               {isBn ? 'সিরিয়াল পেস্ট' : 'Serial Paster'}
             </span>
